@@ -248,6 +248,7 @@ enum SystemProperty {
 
 	SYSPROP_CAN_READ_BATTERY_PERCENTAGE,
 	SYSPROP_BATTERY_PERCENTAGE,
+	SYSPROP_THERMAL_STATE,  // How hot the device is, from 0 (normal) to 3 (critical), or -1 if not known.
 
 	SYSPROP_ENOUGH_RAM_FOR_FULL_ISO,
 	SYSPROP_HAS_TRASH_BIN,

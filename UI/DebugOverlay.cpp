@@ -38,6 +38,7 @@
 
 // For std::max
 #include <algorithm>
+#include <ctime>
 
 static void DrawDebugStats(UIContext *ctx, const Bounds &bounds) {
 	FontID ubuntu24("UBUNTU24");
@@ -600,7 +601,98 @@ Invalid / Unknown (%d)
 	ctx->RebindTexture();
 }
 
+// A bar in the style of the scoreboard in football games: the frame rate, the speed, the heat, the battery and the time.
+static void DrawScoreboardHUD(UIContext *ctx, const Bounds &bounds) {
+	constexpr uint32_t RED = 0xF02A1FC8;  // ABGR
+	constexpr uint32_t DARK = 0xD0201818;
+	constexpr uint32_t DARKER = 0xE0100C0C;
+	constexpr uint32_t WHITE = 0xFFFFFFFF;
+	constexpr uint32_t GREEN = 0xFF60E060;
+	constexpr uint32_t YELLOW = 0xFF40D0FF;
+	constexpr uint32_t LIGHT_RED = 0xFF6060FF;
+
+	struct Cell {
+		char text[16];
+		float width;
+		uint32_t background;
+		uint32_t color;
+	};
+	Cell cells[5];
+	int count = 0;
+	const auto add = [&](float width, uint32_t background, uint32_t color) -> char * {
+		cells[count].width = width;
+		cells[count].background = background;
+		cells[count].color = color;
+		return cells[count++].text;
+	};
+
+	float vps, fps, actual_fps;
+	__DisplayGetFPS(&vps, &fps, &actual_fps);
+	const float speed = vps / ((g_Config.iDisplayRefreshRate / 60.0f * 59.94f) / 100.0f);
+	// The frame rate depends on the game, so it's the speed that tells if the device keeps up.
+	const uint32_t speedColor = speed >= 97.0f ? GREEN : (speed >= 85.0f ? YELLOW : LIGHT_RED);
+
+	// Narrow enough to stay clear of the menu button in the middle, on a phone.
+	snprintf(add(64.0f, DARK, WHITE), sizeof(Cell::text), "%0.0f FPS", actual_fps);
+	snprintf(add(46.0f, DARKER, speedColor), sizeof(Cell::text), "%0.0f%%", speed);
+	if (System_GetPropertyBool(SYSPROP_CAN_READ_BATTERY_PERCENTAGE)) {
+		const int battery = System_GetPropertyInt(SYSPROP_BATTERY_PERCENTAGE);
+		if (battery >= 0) {
+			snprintf(add(68.0f, DARK, battery > 20 ? WHITE : LIGHT_RED), sizeof(Cell::text), "BAT %d%%", battery);
+		}
+	}
+	// iOS doesn't tell apps the temperature, only how serious it is.
+	const int thermal = System_GetPropertyInt(SYSPROP_THERMAL_STATE);
+	if (thermal >= 0 && thermal <= 3) {
+		static constexpr const char *names[] = { "COOL", "WARM", "HOT", "TOO HOT" };
+		static constexpr uint32_t colors[] = { GREEN, YELLOW, LIGHT_RED, WHITE };
+		snprintf(add(64.0f, thermal == 3 ? RED : DARKER, colors[thermal]), sizeof(Cell::text), "%s", names[thermal]);
+	}
+	const time_t now = time(nullptr);
+	char *clock = add(46.0f, DARK, WHITE);
+	if (strftime(clock, sizeof(Cell::text), "%H:%M", localtime(&now)) == 0) {
+		clock[0] = '\0';
+	}
+
+	float width = 0.0f;
+	for (int i = 0; i < count; i++) {
+		width += cells[i].width;
+	}
+
+	constexpr float HEIGHT = 24.0f;
+	constexpr float STRIPE = 6.0f;
+	const float left = bounds.x + 10.0f + STRIPE;
+	const float top = bounds.y + 6.0f;
+
+	ctx->Flush();
+	float x = left;
+	for (int i = 0; i < count; i++) {
+		ctx->FillRect(UI::Drawable(cells[i].background), Bounds(x, top, cells[i].width, HEIGHT));
+		x += cells[i].width;
+	}
+	ctx->FillRect(UI::Drawable(RED), Bounds(left - STRIPE, top, STRIPE, HEIGHT));
+	ctx->FillRect(UI::Drawable(RED), Bounds(left - STRIPE, top + HEIGHT, width + STRIPE, 3.0f));
+	ctx->Flush();
+
+	const FontID ubuntu24("UBUNTU24");
+	ctx->BindFontTexture();
+	ctx->Draw()->SetFontScale(0.48f, 0.48f);
+	x = left;
+	for (int i = 0; i < count; i++) {
+		ctx->Draw()->DrawText(ubuntu24, cells[i].text, x + cells[i].width * 0.5f, top + HEIGHT * 0.5f, cells[i].color, ALIGN_CENTER | FLAG_DYNAMIC_ASCII);
+		x += cells[i].width;
+	}
+	ctx->Draw()->SetFontScale(1.0f, 1.0f);
+	ctx->Flush();
+	ctx->RebindTexture();
+}
+
 void DrawFPS(UIContext *ctx, const Bounds &bounds) {
+	if (g_Config.iShowStatusFlags & (int)ShowStatusFlags::SCOREBOARD_HUD) {
+		DrawScoreboardHUD(ctx, bounds);
+		return;
+	}
+
 	FontID ubuntu24("UBUNTU24");
 	float vps, fps, actual_fps;
 	__DisplayGetFPS(&vps, &fps, &actual_fps);

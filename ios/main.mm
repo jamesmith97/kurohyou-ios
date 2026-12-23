@@ -317,6 +317,14 @@ int64_t System_GetPropertyInt(SystemProperty prop) {
 		case SYSPROP_BATTERY_PERCENTAGE:
 			return Apple_GetCurrentBatteryCapacity();
 #endif
+		case SYSPROP_THERMAL_STATE:
+			switch ([[NSProcessInfo processInfo] thermalState]) {
+			case NSProcessInfoThermalStateNominal: return 0;
+			case NSProcessInfoThermalStateFair: return 1;
+			case NSProcessInfoThermalStateSerious: return 2;
+			case NSProcessInfoThermalStateCritical: return 3;
+			}
+			return -1;
 		default:
 			return -1;
 	}

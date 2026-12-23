@@ -365,8 +365,8 @@ private:
 	int (*current_)();
 };
 
-static void AddShowStatusFlag(SettingsPage *page, ShowStatusFlags flag, const char *text) {
-	page->Custom(text, [flag, text](UI::ViewGroup *parent) -> UI::View * {
+static SettingItem &AddShowStatusFlag(SettingsPage *page, ShowStatusFlags flag, const char *text) {
+	return page->Custom(text, [flag, text](UI::ViewGroup *parent) -> UI::View * {
 		return parent->Add(new UI::BitCheckBox(&g_Config.iShowStatusFlags, (int)flag, T(I18NCat::GRAPHICS, text)));
 	});
 }
@@ -420,6 +420,7 @@ static void AddPictureSettings(SettingsPage *page) {
 	AddPresetChoice(page, "Filter", filterNames, &CurrentFilter, &ApplyFilter, CUSTOM_FILTER).EnabledFunc(usesFramebuffers);
 	AddPresetChoice(page, "Frame rate", frameRateNames, &CurrentFrameRate, &ApplyFrameRate)
 		.Hint({I18NCat::GRAPHICS, "Frame rate Tip", "The game decides how many frames it draws, so 60 can't be forced. If the game slows down at 30, go back to 60."});
+	AddShowStatusFlag(page, ShowStatusFlags::SCOREBOARD_HUD, "Scoreboard HUD").Hint({I18NCat::GRAPHICS, "Scoreboard HUD Tip", "A bar at the top left with the frame rate, speed, battery, heat and time."});
 	AddShowStatusFlag(page, ShowStatusFlags::FPS_COUNTER, "Show FPS Counter");
 }
 
