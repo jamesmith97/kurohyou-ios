@@ -601,95 +601,124 @@ Invalid / Unknown (%d)
 	ctx->RebindTexture();
 }
 
-// A bar in the style of the scoreboard in football games: the frame rate, the speed, the heat, the battery and the time.
-static void DrawScoreboardHUD(UIContext *ctx, const Bounds &bounds) {
-	constexpr uint32_t RED = 0xF02A1FC8;  // ABGR
-	constexpr uint32_t DARK = 0xD0201818;
-	constexpr uint32_t DARKER = 0xE0100C0C;
-	constexpr uint32_t WHITE = 0xFFFFFFFF;
-	constexpr uint32_t GREEN = 0xFF60E060;
+// A see-through box with the frame rate, memory, battery, time and heat. What the device doesn't tell is left out.
+static void DrawStatusHUD(UIContext *ctx, const Bounds &bounds) {
+	constexpr uint32_t WHITE = 0xFFFFFFFF;  // ABGR
+	constexpr uint32_t GREY = 0xFFB0B0B0;
+	constexpr uint32_t GREEN = 0xFF60D060;
 	constexpr uint32_t YELLOW = 0xFF40D0FF;
-	constexpr uint32_t LIGHT_RED = 0xFF6060FF;
+	constexpr uint32_t ORANGE = 0xFF4098FF;
+	constexpr uint32_t RED = 0xFF4848FF;
 
-	struct Cell {
-		char text[16];
-		float width;
-		uint32_t background;
-		uint32_t color;
-	};
-	Cell cells[5];
-	int count = 0;
-	const auto add = [&](float width, uint32_t background, uint32_t color) -> char * {
-		cells[count].width = width;
-		cells[count].background = background;
-		cells[count].color = color;
-		return cells[count++].text;
-	};
+	constexpr float PADDING = 10.0f;
+	constexpr float ROW_HEIGHT = 18.0f;
+	constexpr float FPS_HEIGHT = 26.0f;
+	constexpr float GAP = 8.0f;
+	constexpr float ICON_WIDTH = 24.0f;
+	constexpr float FPS_SCALE = 0.75f;
+	constexpr float MS_SCALE = 0.85f;
+	constexpr float ROW_SCALE = 0.9f;
+
+	auto gr = GetI18NCategory(I18NCat::GRAPHICS);
+	const FontStyle &bigFont = ctx->GetTheme().uiFontBig;
+	const FontStyle &smallFont = ctx->GetTheme().uiFontSmall;
+	const FontStyle &rowFont = ctx->GetTheme().uiFontTiny;
 
 	float vps, fps, actual_fps;
 	__DisplayGetFPS(&vps, &fps, &actual_fps);
-	const float speed = vps / ((g_Config.iDisplayRefreshRate / 60.0f * 59.94f) / 100.0f);
-	// The frame rate depends on the game, so it's the speed that tells if the device keeps up.
-	const uint32_t speedColor = speed >= 97.0f ? GREEN : (speed >= 85.0f ? YELLOW : LIGHT_RED);
+	const std::string fpsText = StringFromFormat("%0.0f FPS", actual_fps);
+	const std::string msText = actual_fps >= 1.0f ? StringFromFormat("%0.1f ms", 1000.0f / actual_fps) : "";
 
-	// Narrow enough to stay clear of the menu button in the middle, on a phone.
-	snprintf(add(64.0f, DARK, WHITE), sizeof(Cell::text), "%0.0f FPS", actual_fps);
-	snprintf(add(46.0f, DARKER, speedColor), sizeof(Cell::text), "%0.0f%%", speed);
-	if (System_GetPropertyBool(SYSPROP_CAN_READ_BATTERY_PERCENTAGE)) {
-		const int battery = System_GetPropertyInt(SYSPROP_BATTERY_PERCENTAGE);
-		if (battery >= 0) {
-			snprintf(add(68.0f, DARK, battery > 20 ? WHITE : LIGHT_RED), sizeof(Cell::text), "BAT %d%%", battery);
+	std::string memoryText;
+	const int64_t memoryUsed = System_GetPropertyInt(SYSPROP_APP_MEMORY_USED);
+	const int64_t memoryFree = System_GetPropertyInt(SYSPROP_APP_MEMORY_AVAILABLE);
+	constexpr double GB = 1024.0 * 1024.0 * 1024.0;
+	if (memoryUsed >= 0) {
+		memoryText = StringFromFormat("%s %0.2f GB", gr->T_cstr("App memory", "App"), memoryUsed / GB);
+		if (memoryFree >= 0) {
+			memoryText += StringFromFormat("  %s %0.2f GB", gr->T_cstr("Memory free", "Free"), memoryFree / GB);
 		}
 	}
-	// iOS doesn't tell apps the temperature, only how serious it is.
-	const int thermal = System_GetPropertyInt(SYSPROP_THERMAL_STATE);
-	if (thermal >= 0 && thermal <= 3) {
-		static constexpr const char *names[] = { "COOL", "WARM", "HOT", "TOO HOT" };
-		static constexpr uint32_t colors[] = { GREEN, YELLOW, LIGHT_RED, WHITE };
-		snprintf(add(64.0f, thermal == 3 ? RED : DARKER, colors[thermal]), sizeof(Cell::text), "%s", names[thermal]);
+
+	const int battery = System_GetPropertyBool(SYSPROP_CAN_READ_BATTERY_PERCENTAGE) ? (int)System_GetPropertyInt(SYSPROP_BATTERY_PERCENTAGE) : -1;
+	std::string statusText;
+	if (battery >= 0) {
+		statusText = StringFromFormat("%s %d%%   ", gr->T_cstr("Battery level", "Battery"), battery);
 	}
+	char clock[16]{};
 	const time_t now = time(nullptr);
-	char *clock = add(46.0f, DARK, WHITE);
-	if (strftime(clock, sizeof(Cell::text), "%H:%M", localtime(&now)) == 0) {
-		clock[0] = '\0';
+	strftime(clock, sizeof(clock), "%H:%M", localtime(&now));
+	statusText += StringFromFormat("%s %s", gr->T_cstr("Clock", "Time"), clock);
+
+	// iOS doesn't tell apps the temperature, only how serious it is.
+	const int thermal = (int)System_GetPropertyInt(SYSPROP_THERMAL_STATE);
+	std::string thermalText;
+	uint32_t thermalColor = GREEN;
+	if (thermal >= 0 && thermal <= 3) {
+		static constexpr const char *keys[] = { "Heat normal", "Heat warm", "Heat hot", "Heat critical" };
+		static constexpr const char *names[] = { "Normal", "Warm", "Hot", "Too hot" };
+		static constexpr uint32_t colors[] = { GREEN, YELLOW, ORANGE, RED };
+		thermalText = StringFromFormat("%s: %s", gr->T_cstr("Temperature"), gr->T_cstr(keys[thermal], names[thermal]));
+		thermalColor = colors[thermal];
 	}
 
-	float width = 0.0f;
-	for (int i = 0; i < count; i++) {
-		width += cells[i].width;
-	}
+	float fpsWidth, msWidth, h;
+	ctx->MeasureText(bigFont, FPS_SCALE, FPS_SCALE, fpsText, &fpsWidth, &h);
+	ctx->MeasureText(smallFont, MS_SCALE, MS_SCALE, msText, &msWidth, &h);
+	const float titleWidth = fpsWidth + GAP + msWidth;
+	const float batteryWidth = battery >= 0 ? ICON_WIDTH + GAP : 0.0f;
 
-	constexpr float HEIGHT = 24.0f;
-	constexpr float STRIPE = 6.0f;
-	const float left = bounds.x + 10.0f + STRIPE;
-	const float top = bounds.y + 6.0f;
+	// Wide enough for the usual texts, so that it doesn't change size all the time.
+	float width = std::max(170.0f, titleWidth);
+	float w;
+	ctx->MeasureText(rowFont, ROW_SCALE, ROW_SCALE, memoryText, &w, &h);
+	width = std::max(width, w);
+	ctx->MeasureText(rowFont, ROW_SCALE, ROW_SCALE, statusText, &w, &h);
+	width = std::max(width, batteryWidth + w);
+
+	const int rows = 1 + (memoryText.empty() ? 0 : 1) + (thermalText.empty() ? 0 : 1);
+	const Bounds box(bounds.x + 8.0f, bounds.y + 8.0f, width + 2.0f * PADDING, FPS_HEIGHT + rows * ROW_HEIGHT + 12.0f);
 
 	ctx->Flush();
-	float x = left;
-	for (int i = 0; i < count; i++) {
-		ctx->FillRect(UI::Drawable(cells[i].background), Bounds(x, top, cells[i].width, HEIGHT));
-		x += cells[i].width;
-	}
-	ctx->FillRect(UI::Drawable(RED), Bounds(left - STRIPE, top, STRIPE, HEIGHT));
-	ctx->FillRect(UI::Drawable(RED), Bounds(left - STRIPE, top + HEIGHT, width + STRIPE, 3.0f));
-	ctx->Flush();
+	ctx->RebindTexture();
+	ctx->FillRoundRect(UI::Drawable(0x90000000), box, 10.0f);
 
-	const FontID ubuntu24("UBUNTU24");
-	ctx->BindFontTexture();
-	ctx->Draw()->SetFontScale(0.48f, 0.48f);
-	x = left;
-	for (int i = 0; i < count; i++) {
-		ctx->Draw()->DrawText(ubuntu24, cells[i].text, x + cells[i].width * 0.5f, top + HEIGHT * 0.5f, cells[i].color, ALIGN_CENTER | FLAG_DYNAMIC_ASCII);
-		x += cells[i].width;
+	const float left = box.x + PADDING;
+	float y = box.y + 6.0f + FPS_HEIGHT * 0.5f;
+	const float titleLeft = box.centerX() - titleWidth * 0.5f;
+	ctx->SetFontScale(FPS_SCALE, FPS_SCALE);
+	ctx->DrawText(bigFont, fpsText, titleLeft, y, WHITE, ALIGN_VCENTER);
+	ctx->SetFontScale(MS_SCALE, MS_SCALE);
+	ctx->DrawText(smallFont, msText, titleLeft + fpsWidth + GAP, y, GREY, ALIGN_VCENTER);
+
+	ctx->SetFontScale(ROW_SCALE, ROW_SCALE);
+	y += (FPS_HEIGHT + ROW_HEIGHT) * 0.5f;
+	if (!memoryText.empty()) {
+		ctx->DrawText(rowFont, memoryText, left, y, WHITE, ALIGN_VCENTER);
+		y += ROW_HEIGHT;
 	}
-	ctx->Draw()->SetFontScale(1.0f, 1.0f);
+	if (battery >= 0) {
+		const Bounds icon(left, y - 5.5f, ICON_WIDTH - 3.0f, 11.0f);
+		const float level = std::min(battery, 100) / 100.0f;
+		ctx->FillRect(UI::Drawable(WHITE), icon);
+		ctx->FillRect(UI::Drawable(WHITE), Bounds(icon.x2(), y - 2.0f, 2.0f, 4.0f));
+		ctx->FillRect(UI::Drawable(0xFF202020), icon.Expand(-1.0f));
+		ctx->FillRect(UI::Drawable(battery > 20 ? GREEN : RED), Bounds(icon.x + 2.0f, icon.y + 2.0f, (icon.w - 4.0f) * level, icon.h - 4.0f));
+	}
+	ctx->DrawText(rowFont, statusText, left + batteryWidth, y, WHITE, ALIGN_VCENTER);
+	y += ROW_HEIGHT;
+	if (!thermalText.empty()) {
+		ctx->FillRoundRect(UI::Drawable(thermalColor), Bounds(left + 6.0f, y - 5.0f, 10.0f, 10.0f), 5.0f);
+		ctx->DrawText(rowFont, thermalText, left + ICON_WIDTH + GAP, y, thermalColor, ALIGN_VCENTER);
+	}
+	ctx->SetFontScale(1.0f, 1.0f);
 	ctx->Flush();
 	ctx->RebindTexture();
 }
 
 void DrawFPS(UIContext *ctx, const Bounds &bounds) {
-	if (g_Config.iShowStatusFlags & (int)ShowStatusFlags::SCOREBOARD_HUD) {
-		DrawScoreboardHUD(ctx, bounds);
+	if (g_Config.iShowStatusFlags & (int)ShowStatusFlags::STATUS_HUD) {
+		DrawStatusHUD(ctx, bounds);
 		return;
 	}
 

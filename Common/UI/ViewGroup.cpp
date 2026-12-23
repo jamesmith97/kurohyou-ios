@@ -17,6 +17,7 @@
 #include "Common/UI/UIScreen.h"
 #include "Common/UI/ViewGroup.h"
 #include "Common/Render/DrawBuffer.h"
+#include "Common/System/Display.h"
 
 #include "Common/Log.h"
 #include "Common/TimeUtil.h"
@@ -203,6 +204,9 @@ void ViewGroup::Draw(UIContext &dc) {
 		dc.FillRoundRect(bg_, bounds_, dc.GetTheme().choiceRoundRadius * radiusFactor_, roundCorners_);
 	} else {
 		dc.FillRect(bg_, bounds_);
+	}
+	if (hasDropShadow_ && dc.GetTheme().glassStyle && roundCorners_ != RoundCorners::None) {
+		dc.Draw()->DrawRoundRect(bounds_, dc.GetTheme().choiceRoundRadius * radiusFactor_, 0x40FFFFFF, RoundRectStyle::OutlineThin, roundCorners_);
 	}
 	for (View *view : views_) {
 		if (view->GetVisibility() == V_VISIBLE) {
@@ -928,12 +932,22 @@ void ChoiceGroup::Draw(UIContext &dc) {
 	// Draw a roundrect as background.
 	LinearLayout::Draw(dc);
 
-	// Draw a line under all items except the last (to be reconsidered as part of visual design work).
-	/*
-	for (size_t i = 0; i < views_.size() - 1; i++) {
-		const Bounds &titleBounds = views_[i]->GetBounds();
-		dc.FillRect(dc.)
-	}*/
+	if (dc.GetTheme().glassStyle) {
+		// A line between the items, and a thin edge that catches the light.
+		const float lineHeight = g_display.pixel_in_dps_y;
+		const View *previous = nullptr;
+		for (const View *view : views_) {
+			if (view->GetVisibility() != V_VISIBLE) {
+				continue;
+			}
+			if (previous) {
+				const Bounds &itemBounds = view->GetBounds();
+				dc.FillRect(UI::Drawable(0x24FFFFFF), Bounds(itemBounds.x + 16.0f, itemBounds.y, itemBounds.w - 32.0f, lineHeight));
+			}
+			previous = view;
+		}
+		dc.Draw()->DrawRoundRect(bounds_, dc.GetTheme().choiceRoundRadius, 0x30FFFFFF, RoundRectStyle::OutlineThin);
+	}
 }
 
 static Margins FlowLayoutMargins(const View *view) {

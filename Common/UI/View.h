@@ -122,6 +122,9 @@ struct Theme {
 
 	// TODO: Should it be here?
 	float choiceRoundRadius = 16.0f;
+
+	// Looks like iOS: thin bright edges like glass, lines between items, switches, grey values.
+	bool glassStyle = false;
 };
 
 // The four cardinal directions should be enough, plus Prev/Next in "element order".

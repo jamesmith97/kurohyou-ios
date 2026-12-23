@@ -221,7 +221,7 @@ void Clickable::DrawBG(UIContext &dc, const Style &style, float radius) {
 		dc.FillRoundRect(style.background, bounds_, radius, roundCorners_);
 	}
 	if (highlighted_) {
-		dc.Draw()->DrawRoundRect(bounds_, radius, 0xFFFFFFFF, RoundRectStyle::OutlineThin, roundCorners_);
+		dc.Draw()->DrawRoundRect(bounds_, radius, dc.GetTheme().glassStyle ? 0x90FFFFFF : 0xFFFFFFFF, RoundRectStyle::OutlineThin, roundCorners_);
 	}
 	// Disabled items can be focused (to read them), but keep their disabled background.
 	if (HasFocus() && !IsEnabled()) {
@@ -496,7 +496,7 @@ void ClickableItem::DrawHint(UIContext &dc, const Style &style) const {
 	const float textHeight = hintHeight_ - HINT_PADDING_BOTTOM + HINT_TITLE_OVERLAP;
 	const float indent = HintIndent();
 	Bounds hintBounds(bounds_.x + indent, bounds_.y2() - HINT_PADDING_BOTTOM - textHeight, bounds_.w - indent - HINT_PADDING_X, textHeight);
-	dc.DrawTextRect(dc.GetTheme().uiFontTiny, hintText_, hintBounds, style.fgColor, ALIGN_TOPLEFT | FLAG_WRAP_TEXT);
+	dc.DrawTextRect(dc.GetTheme().uiFontTiny, hintText_, hintBounds, dc.GetTheme().glassStyle ? alphaMul(style.fgColor, 0.6f) : style.fgColor, ALIGN_TOPLEFT | FLAG_WRAP_TEXT);
 }
 
 float ClickableItem::HintIndent() const {
@@ -702,6 +702,10 @@ void ItemHeader::Draw(UIContext &dc) {
 
 	const UI::Style &style = dc.GetTheme().itemStyle;
 	dc.FillRoundRect(style.background, bounds_, dc.GetTheme().choiceRoundRadius, roundCorners_);
+	if (dc.GetTheme().glassStyle) {
+		dc.DrawText(fontStyle, text_, bounds_.x + 12, bounds_.centerY(), alphaMul(style.fgColor, 0.6f), ALIGN_LEFT | ALIGN_VCENTER);
+		return;
+	}
 	dc.DrawText(fontStyle, text_, bounds_.x + 12, bounds_.centerY(), style.fgColor, ALIGN_LEFT | ALIGN_VCENTER);
 	dc.Draw()->DrawImageCenterTexel(dc.GetTheme().whiteImage, bounds_.x, bounds_.y2()-2, bounds_.x2(), bounds_.y2(), style.fgColor);
 }
@@ -862,6 +866,20 @@ void CheckBox::ClickInternal() {
 	Toggle();
 }
 
+static constexpr float SWITCH_WIDTH = 52.0f;
+static constexpr float SWITCH_HEIGHT = 30.0f;
+
+// Like the switches in iOS: a green pill with the knob to the right when it's on.
+static void DrawSwitch(UIContext &dc, float right, float centerY, bool on, bool enabled) {
+	const float alpha = enabled ? 1.0f : 0.4f;
+	const Bounds track(right - SWITCH_WIDTH, centerY - SWITCH_HEIGHT * 0.5f, SWITCH_WIDTH, SWITCH_HEIGHT);
+	dc.FillRoundRect(Drawable(alphaMul(on ? 0xFF58D130 : 0x50FFFFFF, alpha)), track, SWITCH_HEIGHT * 0.5f);
+	const float knob = SWITCH_HEIGHT - 4.0f;
+	const float knobWidth = knob + 6.0f;
+	const float knobX = on ? track.x2() - 2.0f - knobWidth : track.x + 2.0f;
+	dc.FillRoundRect(Drawable(alphaMul(0xFFFFFFFF, alpha)), Bounds(knobX, track.y + 2.0f, knobWidth, knob), knob * 0.5f);
+}
+
 void CheckBox::Draw(UIContext &dc) {
 	Style style = dc.GetTheme().itemStyle;
 	if (!IsEnabled()) {
@@ -906,6 +924,10 @@ void CheckBox::Draw(UIContext &dc) {
 
 	float imageW, imageH;
 	dc.Draw()->MeasureImage(image, &imageW, &imageH);
+	const bool switchStyle = dc.GetTheme().glassStyle && !imageID_.isValid();
+	if (switchStyle) {
+		imageW = SWITCH_WIDTH;
+	}
 
 	const int paddingX = 12;
 	// Padding right of the checkbox image too.
@@ -915,6 +937,11 @@ void CheckBox::Draw(UIContext &dc) {
 	if (!text_.empty()) {
 		Bounds textBounds(bounds.x + paddingX, bounds.y, availWidth, bounds.h);
 		dc.DrawTextRectSqueeze(dc.GetTheme().uiFont, text_, textBounds, style.fgColor, ALIGN_VCENTER | FLAG_WRAP_TEXT);
+	}
+	if (switchStyle) {
+		DrawSwitch(dc, bounds.x2() - paddingX, bounds.centerY(), Toggled(), IsEnabled());
+		DrawHint(dc, style);
+		return;
 	}
 	dc.Draw()->DrawImage(image, bounds.x2() - paddingX, bounds.centerY(), 1.0f, style.fgColor, ALIGN_RIGHT | ALIGN_VCENTER);
 	DrawHint(dc, style);

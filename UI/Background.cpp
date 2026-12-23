@@ -365,6 +365,7 @@ private:
 
 static BackgroundAnimation g_CurBackgroundAnimation = BackgroundAnimation::OFF;
 static std::unique_ptr<Animation> g_Animation;
+static bool bgIsBackdrop = false;  // The one for themes with the glass style, not the user's own.
 static bool bgTextureInited = false;  // Separate variable because init could fail.
 
 void UIBackgroundInit(UIContext &dc) {
@@ -373,6 +374,11 @@ void UIBackgroundInit(UIContext &dc) {
 	if (File::Exists(bgPng) || File::Exists(bgJpg)) {
 		const Path &bgFile = File::Exists(bgPng) ? bgPng : bgJpg;
 		bgTexture = CreateTextureFromFile(dc.GetDrawContext(), bgFile.c_str(), ImageFileType::DETECT, true);
+	}
+	bgIsBackdrop = !bgTexture;
+	if (!bgTexture) {
+		// The launcher's picture, blurred like behind glass.
+		bgTexture = CreateTextureFromFile(dc.GetDrawContext(), "launcher/backdrop.jpg", ImageFileType::DETECT, true);
 	}
 }
 
@@ -420,7 +426,7 @@ void DrawBackground(UIContext &dc, float alpha, Lin::Vec3 focus) {
 
 	uint32_t bgColor = whiteAlpha(alpha);
 
-	if (bgTexture != nullptr) {
+	if (bgTexture != nullptr && (!bgIsBackdrop || dc.GetTheme().glassStyle)) {
 		dc.Flush();
 		dc.Begin();
 		dc.GetDrawContext()->BindTexture(0, bgTexture);

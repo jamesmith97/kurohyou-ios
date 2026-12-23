@@ -10,6 +10,7 @@
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #import <mach/mach.h>
+#import <os/proc.h>
 #import <mach-o/loader.h>
 #import <mach-o/getsect.h>
 #import <pthread.h>
@@ -317,6 +318,18 @@ int64_t System_GetPropertyInt(SystemProperty prop) {
 		case SYSPROP_BATTERY_PERCENTAGE:
 			return Apple_GetCurrentBatteryCapacity();
 #endif
+		case SYSPROP_APP_MEMORY_USED:
+		{
+			// The footprint is what iOS holds against the app's limit.
+			task_vm_info_data_t info{};
+			mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+			if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) {
+				return -1;
+			}
+			return (int64_t)info.phys_footprint;
+		}
+		case SYSPROP_APP_MEMORY_AVAILABLE:
+			return (int64_t)os_proc_available_memory();
 		case SYSPROP_THERMAL_STATE:
 			switch ([[NSProcessInfo processInfo] thermalState]) {
 			case NSProcessInfoThermalStateNominal: return 0;

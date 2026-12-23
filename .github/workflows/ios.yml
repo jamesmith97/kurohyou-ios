@@ -1,5 +1,5 @@
 # Builds the .ipa. Started by hand: Actions > iOS > Run workflow. Upstream's workflows are removed.
-# Only an encrypted .ipa leaves the machine, in a draft release: just the owner has the key for ios/ipa-cert.pem.
+# The .ipa goes to the private repository, or here encrypted: only the owner has the key for ios/ipa-cert.pem.
 name: iOS
 
 on:
@@ -39,17 +39,37 @@ jobs:
         export CCACHE_FILECLONE=true CCACHE_DEPEND=true CCACHE_COMPILERCHECK=content
         ./b-kurohyou-ios.sh
 
-    - name: Encrypt the ipa
+    # With the secret BUILD_REPO_TOKEN (a token that may write to the private repository's contents), the
+    # .ipa is released there, and nothing is left here.
+    - name: Release in the private repository
+      env:
+        GH_TOKEN: ${{ secrets.BUILD_REPO_TOKEN }}
+        GH_REPO: ${{ github.repository }}-build
       run: |
+        if [ -z "$GH_TOKEN" ]; then
+          echo "No BUILD_REPO_TOKEN"
+          exit 0
+        fi
+        if [ "$(gh api "repos/$GH_REPO" --jq .private)" != true ]; then
+          echo "$GH_REPO isn't private"
+          exit 0
+        fi
         ipa=$(ls build/*.ipa)
-        openssl smime -encrypt -binary -aes256 -outform DER -in "$ipa" -out "$ipa.enc" ios/ipa-cert.pem
-        rm "$ipa"
+        version=$(basename "$ipa" .ipa)
+        version=v${version#Kurohyou-iOS-}
+        gh release create "$version" "$ipa" --title "$version" --notes "Built from https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA" && rm "$ipa"
+      continue-on-error: true
 
-    - name: Create draft release
+    # Otherwise, an encrypted one goes in a draft release here.
+    - name: Encrypted draft release
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        file=$(ls build/*.ipa.enc)
-        version=$(basename "$file" .ipa.enc)
+        ipa=$(ls build/*.ipa 2>/dev/null || true)
+        if [ -z "$ipa" ]; then
+          exit 0
+        fi
+        openssl smime -encrypt -binary -aes256 -outform DER -in "$ipa" -out "$ipa.enc" ios/ipa-cert.pem
+        version=$(basename "$ipa" .ipa)
         version=v${version#Kurohyou-iOS-}
-        gh release create "$version" "$file" --draft --target "$GITHUB_SHA" --title "$version" --notes "Encrypted build of $GITHUB_SHA"
+        gh release create "$version" "$ipa.enc" --draft --target "$GITHUB_SHA" --title "$version" --notes "Encrypted build of $GITHUB_SHA"

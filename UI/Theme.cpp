@@ -63,6 +63,7 @@ struct ThemeInfo {
 	uint32_t uPopupSliderColor = 0xFFFFFFFF;
 	uint32_t uPopupSliderFocusedColor = 0xFFEDC24C;
 	float choiceRoundRadius = 12.0f;
+	bool glassStyle = false;
 
 	bool operator == (const std::string &other) {
 		return name == other;
@@ -165,6 +166,7 @@ static void LoadThemeInfo(const std::vector<Path> &directories) {
 				section.Get("PopupSliderFocusedColor", &info.uPopupSliderFocusedColor);
 
 				section.Get("ChoiceRoundRadius", &info.choiceRoundRadius);
+				section.Get("GlassStyle", &info.glassStyle);
 
 				appendTheme(info, Path(f.fullName));
 			}
@@ -266,6 +268,7 @@ void UpdateTheme() {
 	ui_theme.popupSliderFocusedColor = themeInfo.uPopupSliderFocusedColor;
 
 	ui_theme.choiceRoundRadius = themeInfo.choiceRoundRadius;
+	ui_theme.glassStyle = themeInfo.glassStyle;
 }
 
 const UI::Theme *GetTheme() {

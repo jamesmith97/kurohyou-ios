@@ -1172,6 +1172,8 @@ void AbstractChoiceWithValueDisplay::Draw(UIContext &dc) {
 	u32 color = style.fgColor;
 	if (shadow) {
 		color = alphaMul(color, 0.4f);
+	} else if (dc.GetTheme().glassStyle && ShowsTitle() && !HasFocus()) {
+		color = alphaMul(color, 0.6f);
 	}
 
 	if (ShowsTitle()) {

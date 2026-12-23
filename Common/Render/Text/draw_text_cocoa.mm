@@ -47,6 +47,22 @@ public:
 		CGFloat fontSize = ceilf((style.sizePts / dpiScale) * 1.25f);
 		INFO_LOG(Log::G3D, "Creating cocoa typeface '%s' size %d (effective size %0.1f)", fontName.c_str(), style.sizePts, fontSize);
 
+#if PPSSPP_PLATFORM(IOS)
+		// The system's own font looks at home here. It's wider than ours, so make it a bit smaller.
+		if (style.family != FontFamily::Fixed) {
+			const CTFontUIFontType type = (style.flags & FontStyleFlags::Bold) ? kCTFontUIFontEmphasizedSystem : kCTFontUIFontSystem;
+			CTFontRef systemFont = CTFontCreateUIFontForLanguage(type, ceilf(fontSize * 0.88f), nil);
+			if (systemFont) {
+				attributes = @{
+					(__bridge id)kCTFontAttributeName: (__bridge id)systemFont,
+					(__bridge id)kCTForegroundColorFromContextAttributeName: (__bridge id)kCFBooleanTrue,
+				};
+				CFRelease(systemFont);
+				return;
+			}
+		}
+#endif
+
 		CTFontSymbolicTraits traits = 0;
 		if (styleFlags & FontStyleFlags::Bold)   traits |= kCTFontTraitBold;
 		if (styleFlags & FontStyleFlags::Italic) traits |= kCTFontTraitItalic;

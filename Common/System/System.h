@@ -248,6 +248,8 @@ enum SystemProperty {
 
 	SYSPROP_CAN_READ_BATTERY_PERCENTAGE,
 	SYSPROP_BATTERY_PERCENTAGE,
+	SYSPROP_APP_MEMORY_USED,  // In bytes, or -1 if not known.
+	SYSPROP_APP_MEMORY_AVAILABLE,  // How much more the app may use, in bytes, or -1 if not known.
 	SYSPROP_THERMAL_STATE,  // How hot the device is, from 0 (normal) to 3 (critical), or -1 if not known.
 
 	SYSPROP_ENOUGH_RAM_FOR_FULL_ISO,
