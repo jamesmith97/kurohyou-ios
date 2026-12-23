@@ -19,6 +19,7 @@
 #include "Common/Data/Text/I18n.h"
 #include "Common/File/DirListing.h"
 #include "Common/File/FileUtil.h"
+#include "Common/Render/ManagedTexture.h"
 #include "Common/StringUtils.h"
 #include "Common/System/Request.h"
 #include "Common/System/System.h"
@@ -33,12 +34,10 @@
 #include "Core/System.h"
 #include "Core/Util/PathUtil.h"
 #include "Core/Util/RecentFiles.h"
-#include "UI/Background.h"
 #include "UI/EmuScreen.h"
 #include "UI/GameInfoCache.h"
 #include "UI/GameSettingsScreen.h"
 #include "UI/LauncherScreen.h"
-#include "UI/MiscScreens.h"
 #include "UI/MiscViews.h"
 #include "UI/TouchControlLayoutScreen.h"
 
@@ -81,6 +80,12 @@ LauncherScreen::LauncherScreen() {
 		if (File::Exists(saved)) {
 			SetGame(saved, false);
 		}
+	}
+}
+
+LauncherScreen::~LauncherScreen() {
+	if (background_) {
+		background_->Release();
 	}
 }
 
@@ -197,16 +202,41 @@ void LauncherScreen::dialogFinished(const Screen *dialog, DialogResult result) {
 	RecreateViews();
 }
 
+void LauncherScreen::deviceLost() {
+	MainScreen::deviceLost();
+	if (background_) {
+		background_->Release();
+		background_ = nullptr;
+	}
+	backgroundLoaded_ = false;
+}
+
+void LauncherScreen::deviceRestored(Draw::DrawContext *draw) {
+	MainScreen::deviceRestored(draw);
+	backgroundLoaded_ = false;
+}
+
 void LauncherScreen::DrawBackground(UIContext &dc) {
-	if (state_ != GameState::READY || cloudFile_) {
+	if (!backgroundLoaded_) {
+		background_ = CreateTextureFromFile(dc.GetDrawContext(), "launcher/background.jpg", ImageFileType::DETECT, true);
+		backgroundLoaded_ = true;
+	}
+	if (!background_) {
 		return;
 	}
-	std::shared_ptr<GameInfo> info = g_gameInfoCache->GetInfo(dc.GetDrawContext(), gamePath_, GameInfoFlags::PIC1);
-	if (!info->pic1.texture) {
-		return;
-	}
-	const float alpha = std::clamp((float)(time_now_d() - info->pic1.timeLoaded) * 3.0f, 0.0f, 1.0f);
-	DrawBackgroundTexture(dc, info->pic1.texture, Lin::Vec3(0.0f, 0.0f, 0.0f), alpha * 0.45f);
+
+	// Cover the screen without stretching. The man is in the middle, so he stays when the sides are cropped.
+	const Bounds &screen = dc.GetBounds();
+	const float scale = std::max(screen.w / background_->Width(), screen.h / background_->Height());
+	const Bounds image = Bounds::FromCenterWH(screen.centerX(), screen.centerY(), background_->Width() * scale, background_->Height() * scale);
+	// In portrait, the text and buttons are on top of him.
+	const uint32_t color = GetDeviceOrientation() == DeviceOrientation::Portrait ? 0xFF808080 : 0xFFFFFFFF;
+
+	dc.Flush();
+	dc.GetDrawContext()->BindTexture(0, background_);
+	dc.Draw()->DrawTexRect(image, 0, 0, 1, 1, color);
+	dc.Flush();
+	dc.RebindTexture();
 }
 
 void LauncherScreen::CreateInfoViews(UI::LinearLayout *parent) {
@@ -298,11 +328,8 @@ void LauncherScreen::CreateButtons(UI::LinearLayout *parent) {
 	more->Add(new Choice(mm->T("Settings"), ImageID("I_GEAR")))->OnClick.Add([this](EventParams &) {
 		screenManager()->push(new GameSettingsScreen(Path()));
 	});
-	more->Add(new Choice(mm->T("About PPSSPP"), ImageID("I_INFO")))->OnClick.Add([this](EventParams &) {
-		screenManager()->push(new CreditsScreen());
-	});
 
-	TextView *credit = parent->Add(new TextView(mm->T("LauncherCredit", "Unofficial app, runs on PPSSPP (GPL 2.0+)"), FLAG_WRAP_TEXT, true, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(4, 14, 4, 12))));
+	TextView *credit = parent->Add(new TextView(mm->T("LauncherCredit", "Made from the source code of PPSSPP (GPL 2.0+)"), FLAG_WRAP_TEXT, true, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(4, 14, 4, 12))));
 	credit->SetTextSize(TextSize::Tiny);
 	credit->SetTextColor(DIM_TEXT_COLOR);
 

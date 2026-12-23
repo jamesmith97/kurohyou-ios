@@ -27,6 +27,7 @@
 class LauncherScreen : public MainScreen {
 public:
 	LauncherScreen();
+	~LauncherScreen();
 
 	const char *tag() const override { return "Launcher"; }
 
@@ -34,6 +35,8 @@ protected:
 	void CreateViews() override;
 	void DrawBackground(UIContext &dc) override;
 	void update() override;
+	void deviceLost() override;
+	void deviceRestored(Draw::DrawContext *draw) override;
 	void dialogFinished(const Screen *dialog, DialogResult result) override;
 
 private:
@@ -65,6 +68,9 @@ private:
 	// still being copied can't be read yet, so it's looked at again when the size changes.
 	std::map<std::string, uint64_t> candidates_;
 	double nextSearch_ = 0.0;
+
+	Draw::Texture *background_ = nullptr;
+	bool backgroundLoaded_ = false;  // Or failed to.
 };
 
 // Whether this is a disc ID of Kurohyou: Ryu ga Gotoku Shinshou.

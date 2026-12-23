@@ -295,6 +295,28 @@ void BuildGeneralSettings(SettingsPage *page, SystemPageState *state) {
 		});
 	}
 
+	page->Header({I18NCat::MAINMENU, "About this app"});
+	page->Custom({I18NCat::MAINMENU, "Source code of this app"}, [](UI::ViewGroup *parent) -> UI::View * {
+		Choice *source = parent->Add(new Choice(T(I18NCat::MAINMENU, "Source code of this app"), ImageID("I_LINK_OUT")));
+		source->OnClick.Add([](UI::EventParams &e) {
+			System_LaunchUrl(LaunchUrlType::BROWSER_URL, "https://github.com/jamesmith97/kurohyou-ios");
+		});
+		return source;
+	});
+	page->Custom({I18NCat::MAINMENU, "About PPSSPP"}, [host](UI::ViewGroup *parent) -> UI::View * {
+		Choice *credits = parent->Add(new Choice(T(I18NCat::MAINMENU, "About PPSSPP"), ImageID("I_INFO")));
+		credits->OnClick.Add([host](UI::EventParams &e) {
+			host->PageScreenManager()->push(new CreditsScreen());
+		});
+		return credits;
+	});
+	page->Custom("LauncherDisclaimer", [](UI::ViewGroup *parent) -> UI::View * {
+		auto mm = GetI18NCategory(I18NCat::MAINMENU);
+		TextView *text = parent->Add(new TextView(mm->T("LauncherDisclaimer", "Unofficial app. It has no connection with SEGA or the PPSSPP team."), FLAG_WRAP_TEXT, true));
+		text->SetPadding(Margins(12, 8));
+		return text;
+	});
+
 	page->Header();
 
 	page->Setting(&g_Config.bCheckForNewVersion);
