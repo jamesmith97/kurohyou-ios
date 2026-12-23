@@ -246,8 +246,10 @@ void LauncherScreen::CreateInfoViews(UI::LinearLayout *parent) {
 	parent->Add(new LauncherTitleView(new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT)));
 	parent->Add(new Spacer(20.0f));
 
+	// In landscape, keep the text off the man in the background.
+	const Size textWidth = GetDeviceOrientation() == DeviceOrientation::Portrait ? FILL_PARENT : 400.0f;
 	const auto addText = [&](std::string_view text, uint32_t color, bool small) {
-		TextView *view = parent->Add(new TextView(text, FLAG_WRAP_TEXT, small, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT, Margins(0, 4))));
+		TextView *view = parent->Add(new TextView(text, FLAG_WRAP_TEXT, small, new LinearLayoutParams(textWidth, WRAP_CONTENT, Margins(0, 4))));
 		view->SetTextColor(color);
 	};
 
