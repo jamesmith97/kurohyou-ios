@@ -269,7 +269,12 @@ public:
 
 	void Draw(UIContext &dc) override;
 
+	// For themes with an ornament. See Theme::drawOrnament.
+	void SetOrnament(int variant, float strength) { ornament_ = variant; ornamentStrength_ = strength; }
+
 private:
+	int ornament_ = 0;
+	float ornamentStrength_ = 0.45f;
 	std::string title_;
 };
 

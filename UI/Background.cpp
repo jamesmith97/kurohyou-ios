@@ -28,6 +28,8 @@
 #endif
 
 static Draw::Texture *bgTexture;
+static Draw::Texture *tattooTexture;
+static bool tattooInited = false;
 
 class Animation {
 public:
@@ -388,8 +390,101 @@ void UIBackgroundShutdown() {
 		bgTexture = nullptr;
 	}
 	bgTextureInited = false;
+	if (tattooTexture) {
+		tattooTexture->Release();
+		tattooTexture = nullptr;
+	}
+	tattooInited = false;
 	g_Animation.reset(nullptr);
 	g_CurBackgroundAnimation = BackgroundAnimation::OFF;
+}
+
+void DrawTattoo(UIContext &dc, const Bounds &bounds, float radius, RoundCorners corners, float x, float y, float scale, float alpha, bool fade) {
+	if (!tattooInited) {
+		tattooTexture = CreateTextureFromFile(dc.GetDrawContext(), "launcher/tattoo.png", ImageFileType::DETECT, true);
+		tattooInited = true;
+	}
+	if (!tattooTexture || bounds.w <= 0.0f || bounds.h <= 0.0f || alpha <= 0.0f) {
+		return;
+	}
+	radius = std::min(radius, std::min(bounds.w, bounds.h) * 0.5f);
+
+	// How far a corner cuts in from the top or bottom, at dx from its side.
+	const auto cornerInset = [&](float dx, RoundCorners corner) {
+		if (dx >= radius || ((int)corners & (int)corner) == 0) {
+			return 0.0f;
+		}
+		const float d = radius - dx;
+		return radius - sqrtf(std::max(0.0f, radius * radius - d * d));
+	};
+	const float texW = (float)tattooTexture->Width();
+	const float texH = (float)tattooTexture->Height();
+	const auto vertex = [&](float px, float py, float opacity) {
+		const float u = (x + (px - bounds.centerX()) / scale) / texW;
+		const float v = (y + (py - bounds.centerY()) / scale) / texH;
+		dc.Draw()->V(px, py, colorAlpha(0xFFFFFF, alpha * opacity), u, v);
+	};
+
+	dc.Flush();
+	dc.GetDrawContext()->BindTexture(0, tattooTexture);
+
+	// Columns that are narrower at the rounded corners.
+	constexpr int CORNER_STEPS = 8;
+	float columns[CORNER_STEPS * 2 + 2];
+	int count = 0;
+	for (int i = 0; i <= CORNER_STEPS; i++) {
+		columns[count++] = radius * (1.0f - cosf(i * (float)M_PI * 0.5f / CORNER_STEPS));
+	}
+	for (int i = CORNER_STEPS; i >= 0; i--) {
+		columns[count++] = bounds.w - radius * (1.0f - cosf(i * (float)M_PI * 0.5f / CORNER_STEPS));
+	}
+	const auto top = [&](float dx) {
+		return bounds.y + cornerInset(dx, RoundCorners::TopLeft) + cornerInset(bounds.w - dx, RoundCorners::TopRight);
+	};
+	const auto bottom = [&](float dx) {
+		return bounds.y2() - cornerInset(dx, RoundCorners::BottomLeft) - cornerInset(bounds.w - dx, RoundCorners::BottomRight);
+	};
+	for (int i = 0; i < count - 1; i++) {
+		const float x1 = columns[i];
+		const float x2 = columns[i + 1];
+		if (x2 <= x1) {
+			continue;
+		}
+		const float a1 = fade ? x1 / bounds.w : 1.0f;
+		const float a2 = fade ? x2 / bounds.w : 1.0f;
+		vertex(bounds.x + x1, top(x1), a1);
+		vertex(bounds.x + x2, top(x2), a2);
+		vertex(bounds.x + x2, bottom(x2), a2);
+		vertex(bounds.x + x1, top(x1), a1);
+		vertex(bounds.x + x2, bottom(x2), a2);
+		vertex(bounds.x + x1, bottom(x1), a1);
+	}
+	dc.Flush();
+	dc.RebindTexture();
+}
+
+void DrawTattooOrnament(UIContext &dc, const Bounds &bounds, float radius, RoundCorners corners, int variant, float strength) {
+	constexpr float TEX_W = 1024.0f;
+	constexpr float TEX_H = 572.0f;
+	// The parts of the pattern to end at, on the right and at the bottom: a wave with a flower, clouds with a flower, the great wave.
+	static constexpr float ends[][2] = { { 1024.0f, 572.0f }, { 1024.0f, 235.0f }, { 690.0f, 440.0f } };
+	const float *end = ends[variant % ARRAY_SIZE(ends)];
+
+	const float scale = std::clamp(bounds.h / 220.0f, 0.4f, 0.9f);
+	const float w = std::min(bounds.w, end[0] * scale);
+	const float h = std::min(bounds.h, TEX_H * scale);
+	const float x = end[0] - w * 0.5f / scale;
+	const float y = std::max(h * 0.5f / scale, end[1] - h * 0.5f / scale);
+
+	// At the bottom right of a tall group. Only its own corners are round.
+	int patchCorners = (int)corners & (int)RoundCorners::BottomRight;
+	if (h >= bounds.h) {
+		patchCorners |= (int)corners & (int)RoundCorners::TopRight;
+	}
+	if (w >= bounds.w) {
+		patchCorners |= (int)corners & (int)(h >= bounds.h ? RoundCorners::Left : RoundCorners::BottomLeft);
+	}
+	DrawTattoo(dc, Bounds(bounds.x2() - w, bounds.y2() - h, w, h), radius, (RoundCorners)patchCorners, x, y, scale, strength * 0.6f, true);
 }
 
 void DrawBackground(UIContext &dc, float alpha, Lin::Vec3 focus) {

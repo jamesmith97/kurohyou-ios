@@ -304,6 +304,7 @@ void LauncherScreen::CreateButtons(UI::LinearLayout *parent) {
 	View *focus = nullptr;
 	if (state_ == GameState::READY || state_ == GameState::OTHER_GAME) {
 		ChoiceGroup *play = buttons->Add(new ChoiceGroup());
+		play->SetOrnament(0, 1.0f);
 		if (!resumeDate_.empty()) {
 			Choice *resume = play->Add(new Choice(mm->T("Continue"), ImageID("I_PLAY")));
 			resume->OnClick.Add([this](EventParams &) { Play(true); });
@@ -319,6 +320,7 @@ void LauncherScreen::CreateButtons(UI::LinearLayout *parent) {
 	}
 
 	ChoiceGroup *more = buttons->Add(new ChoiceGroup());
+	more->SetOrnament(1, 1.0f);
 	if (System_GetPropertyBool(SYSPROP_HAS_FILE_BROWSER)) {
 		Choice *pick = more->Add(new Choice(state_ == GameState::NONE ? mm->T("Choose game file") : mm->T("Change game file"), ImageID("I_FOLDER_OPEN")));
 		pick->OnClick.Add([this](EventParams &) { PickGame(); });

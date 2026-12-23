@@ -929,6 +929,10 @@ void ChoiceGroup::Draw(UIContext &dc) {
 	// At least it's not recursive.
 	SetRoundCorners(RoundCorners::All);
 
+	if (dc.GetTheme().drawOrnament && ornamentStrength_ > 0.0f) {
+		dc.GetTheme().drawOrnament(dc, bounds_, dc.GetTheme().choiceRoundRadius, RoundCorners::All, ornament_, ornamentStrength_);
+	}
+
 	// Draw a roundrect as background.
 	LinearLayout::Draw(dc);
 

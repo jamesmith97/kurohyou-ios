@@ -19,6 +19,7 @@
 
 #include <algorithm>
 
+#include "UI/Background.h"
 #include "UI/Theme.h"
 
 #include "Common/StringUtils.h"
@@ -64,6 +65,7 @@ struct ThemeInfo {
 	uint32_t uPopupSliderFocusedColor = 0xFFEDC24C;
 	float choiceRoundRadius = 12.0f;
 	bool glassStyle = false;
+	bool tattoo = false;
 
 	bool operator == (const std::string &other) {
 		return name == other;
@@ -167,6 +169,7 @@ static void LoadThemeInfo(const std::vector<Path> &directories) {
 
 				section.Get("ChoiceRoundRadius", &info.choiceRoundRadius);
 				section.Get("GlassStyle", &info.glassStyle);
+				section.Get("Tattoo", &info.tattoo);
 
 				appendTheme(info, Path(f.fullName));
 			}
@@ -269,6 +272,7 @@ void UpdateTheme() {
 
 	ui_theme.choiceRoundRadius = themeInfo.choiceRoundRadius;
 	ui_theme.glassStyle = themeInfo.glassStyle;
+	ui_theme.drawOrnament = themeInfo.tattoo ? &DrawTattooOrnament : nullptr;
 }
 
 const UI::Theme *GetTheme() {

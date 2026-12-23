@@ -32,6 +32,7 @@
 #include "Core/System.h"
 #include "Core/HLE/sceCtrl.h"
 #include "Core/ControlMapper.h"
+#include "UI/Background.h"
 #include "UI/GamepadEmu.h"
 
 const float TOUCH_SCALE_FACTOR = 1.5f;
@@ -177,6 +178,39 @@ bool MultiTouchButton::Touch(const TouchInput &input) {
 	return retval;
 }
 
+// A piece of the tattoo inside a touch button, for themes that have it. The buttons' line images are left visible around it.
+static void DrawButtonTattoo(UIContext &dc, ImageID bgImg, ImageID img, float centerX, float centerY, float scale, bool flip, float opacity) {
+	if (!dc.GetTheme().drawOrnament) {
+		return;
+	}
+	float w, h;
+	dc.Draw()->GetAtlas()->measureImage(bgImg, &w, &h);
+	w = w * scale - 5.0f * scale;
+	h = h * scale - 5.0f * scale;
+	const Bounds bounds(centerX - w * 0.5f, centerY - h * 0.5f, w, h);
+	if (bgImg == ImageID("I_ROUND_LINE") || bgImg == ImageID("I_ROUND")) {
+		// Each has its own flower, and the rest a wave.
+		float x = 440.0f, y = 240.0f;
+		if (img == ImageID("I_TRIANGLE")) {
+			x = 120.0f, y = 100.0f;
+		} else if (img == ImageID("I_CIRCLE")) {
+			x = 908.0f, y = 90.0f;
+		} else if (img == ImageID("I_CROSS")) {
+			x = 890.0f, y = 432.0f;
+		} else if (img == ImageID("I_SQUARE")) {
+			x = 130.0f, y = 432.0f;
+		}
+		DrawTattoo(dc, bounds, w * 0.5f, RoundCorners::All, x, y, w / 200.0f, opacity, false);
+	} else if (bgImg == ImageID("I_RECT_LINE") || bgImg == ImageID("I_RECT")) {
+		DrawTattoo(dc, bounds, 4.0f * scale, RoundCorners::All, 600.0f, 60.0f, w / 260.0f, opacity, false);
+	} else if (bgImg == ImageID("I_SHOULDER_LINE") || bgImg == ImageID("I_SHOULDER")) {
+		// Slanted on the outside, so start where the slant is nearly at the top.
+		const float slant = w * 0.17f;
+		const Bounds inside(bounds.x + (flip ? 0.0f : slant), bounds.y + 1.0f, w - slant, h - 1.0f);
+		DrawTattoo(dc, inside, h * 0.3f, flip ? RoundCorners::TopRight : RoundCorners::TopLeft, flip ? 780.0f : 380.0f, 210.0f, w / 300.0f, opacity, false);
+	}
+}
+
 void MultiTouchButton::Draw(UIContext &dc) {
 	float opacity = std::max(g_gamepadOpacity, minimumAlpha_);
 	if (opacity <= 0.0f)
@@ -202,6 +236,9 @@ void MultiTouchButton::Draw(UIContext &dc) {
 	}
 
 	dc.Draw()->DrawImageRotated(bgImg_, bounds_.centerX(), bounds_.centerY(), scale, bgAngle_ * (M_PI * 2 / 360.0f), colorBg, flipImageH_);
+	if (bgAngle_ == 0.0f) {
+		DrawButtonTattoo(dc, bgImg_, img_, bounds_.centerX(), bounds_.centerY(), scale, flipImageH_, opacity * (IsDownVisually() ? 1.0f : 0.6f));
+	}
 
 	float x = bounds_.centerX();
 	float y = bounds_.centerY();
@@ -545,6 +582,12 @@ void PSPStick::Draw(UIContext &dc) {
 
 	if (!config.bHideStickBackground)
 		dc.Draw()->DrawImage(bgImg_, stickX, stickY, 1.0f * scale_, colorBg, ALIGN_CENTER);
+	if (!config.bHideStickBackground && dc.GetTheme().drawOrnament) {
+		float w, h;
+		dc.Draw()->GetAtlas()->measureImage(bgImg_, &w, &h);
+		w = (w - 6.0f) * scale_;
+		DrawTattoo(dc, Bounds(stickX - w * 0.5f, stickY - w * 0.5f, w, w), w * 0.5f, RoundCorners::All, 370.0f, 200.0f, w / 300.0f, opacity * 0.6f, false);
+	}
 	float headScale = stick_ ? config.fRightStickHeadScale : config.fLeftStickHeadScale;
 	if (dragPointerId_ != -1 && g_Config.iTouchButtonStyle == 2 && stickDownImg_ != stickImageIndex_)
 		dc.Draw()->DrawImage(stickDownImg_, stickX + dx * stick_size_ * scale_, stickY - dy * stick_size_ * scale_, 1.0f * scale_ * headScale, downBg, ALIGN_CENTER);

@@ -220,6 +220,14 @@ void Clickable::DrawBG(UIContext &dc, const Style &style, float radius) {
 	} else {
 		dc.FillRoundRect(style.background, bounds_, radius, roundCorners_);
 	}
+	// On buttons that stand alone, and those that are lit up. Groups draw one for the rest.
+	const Theme &theme = dc.GetTheme();
+	if (theme.drawOrnament && bounds_.w > 120.0f) {
+		const bool lit = style.background.color == theme.itemFocusedStyle.background.color || style.background.color == theme.itemDownStyle.background.color;
+		if (lit || (roundCorners_ == RoundCorners::All && !popupStyle_)) {
+			theme.drawOrnament(dc, bounds_, radius, roundCorners_, 2, lit ? 0.8f : 0.45f);
+		}
+	}
 	if (highlighted_) {
 		dc.Draw()->DrawRoundRect(bounds_, radius, dc.GetTheme().glassStyle ? 0x90FFFFFF : 0xFFFFFFFF, RoundRectStyle::OutlineThin, roundCorners_);
 	}

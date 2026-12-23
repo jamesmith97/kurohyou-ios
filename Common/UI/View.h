@@ -125,6 +125,8 @@ struct Theme {
 
 	// Looks like iOS: thin bright edges like glass, lines between items, switches, grey values.
 	bool glassStyle = false;
+	// If set, draws an ornament on a button or group, before what's on it. There are a few variants. The strength is 0 to 1.
+	void (*drawOrnament)(UIContext &dc, const Bounds &bounds, float radius, RoundCorners corners, int variant, float strength) = nullptr;
 };
 
 // The four cardinal directions should be enough, plus Prev/Next in "element order".
