@@ -9,7 +9,7 @@ What's different from PPSSPP:
 
 - `UI/LauncherScreen.cpp`: the home screen, with the one game instead of a game list
 - `assets/themes/kurohyou.ini`, `ios/kurohyou-icon.svg`: colors and icon
-- `assets/launcher/background.jpg`, `ios/launcher-background.svg`: the launcher's background and its source. Original art, the man isn't a character of the game
+- `assets/launcher/background.jpg`: the launcher's background, made with an AI image generator. The man isn't a real person or a character of the game
 - Thai is the default language. The launcher's texts are in `[MainMenu]` in `assets/lang/th_TH.ini`
 - `CMakeLists.txt`, `ios/PPSSPP-Info.plist`: the app's name and ID, `app.kurohyou.launcher`
 

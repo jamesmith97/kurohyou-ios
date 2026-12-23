@@ -225,10 +225,13 @@ void LauncherScreen::DrawBackground(UIContext &dc) {
 		return;
 	}
 
-	// Cover the screen without stretching. The man is in the middle, so he stays when the sides are cropped.
+	// Cover the screen without stretching. The man is in the middle, so he stays when the sides are
+	// cropped. On a wide screen, crop mostly the bottom, to keep his head.
 	const Bounds &screen = dc.GetBounds();
 	const float scale = std::max(screen.w / background_->Width(), screen.h / background_->Height());
-	const Bounds image = Bounds::FromCenterWH(screen.centerX(), screen.centerY(), background_->Width() * scale, background_->Height() * scale);
+	const float w = background_->Width() * scale;
+	const float h = background_->Height() * scale;
+	const Bounds image(screen.x + (screen.w - w) * 0.5f, screen.y + (screen.h - h) * 0.05f, w, h);
 	// In portrait, the text and buttons are on top of him.
 	const uint32_t color = GetDeviceOrientation() == DeviceOrientation::Portrait ? 0xFF808080 : 0xFFFFFFFF;
 

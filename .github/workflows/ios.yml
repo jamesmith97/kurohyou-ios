@@ -1,5 +1,4 @@
-# Builds the .ipa. Started by hand (Actions > iOS > Run workflow), since macOS minutes cost ten times
-# as much as Linux ones in a private repository. Upstream's workflows are removed for the same reason.
+# Builds the .ipa. Started by hand: Actions > iOS > Run workflow. Upstream's workflows are removed.
 name: iOS
 
 on:
@@ -7,10 +6,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ios
-  cancel-in-progress: true
 
 jobs:
   ipa:
