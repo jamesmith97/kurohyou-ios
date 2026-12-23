@@ -11,11 +11,11 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Your microphone may be used to emulate Go!Cam/Talkman, a microphone accessory</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Your local network needs to be accessed by PPSSPP for network multiplayer support.</string>
+	<string>Your local network needs to be accessed by Kurohyou for network multiplayer support.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Access to your photos is needed to allow setting a background image.</string>
 	<key>CFBundleDisplayName</key>
-	<string>PPSSPP</string>
+	<string>Kurohyou</string>
 	<key>CFBundleExecutable</key>
 	<string>PPSSPP</string>
 	<!-- Only exempt encryption: HTTPS goes through the OS (NSURLSession). Saves answering the export
@@ -23,7 +23,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>CFBundleIdentifier</key>
-	<string>org.ppsspp.ppsspp-free</string>
+	<string>app.kurohyou.launcher</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
@@ -46,10 +46,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>org.ppsspp.ppsspp-free</string>
+			<string>app.kurohyou.launcher</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>ppsspp</string>
+				<string>kurohyou</string>
 			</array>
 		</dict>
 	</array>

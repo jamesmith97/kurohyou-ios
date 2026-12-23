@@ -217,6 +217,9 @@ struct EmuScreenAutomation {
 };
 extern EmuScreenAutomation g_emuScreenAutomation;
 
+// Whether the next game that boots loads its newest save state, whatever the auto load setting says.
+void SetLoadNewestStateOnNextBoot(bool load);
+
 bool MustRunBehind();
 bool ShouldRunBehind();
 // The orientation of the output the game goes to (like a TV), if there's one. Its display layout is the one for that.

@@ -175,7 +175,7 @@ static std::vector<std::string> GatherGameLibrary() {
 	}
 
 	// Build a list of games. Each game's "titleId" is set to the file path so
-	// the receiving app can build a "ppsspp://open?path=<path>" deep link from it.
+	// the receiving app can build a "kurohyou://open?path=<path>" deep link from it.
 	std::vector<std::string> library = GatherGameLibrary();
 
 	NSMutableArray<NSDictionary *> *games = [NSMutableArray arrayWithCapacity:library.size()];
@@ -269,7 +269,7 @@ void copyDeepLinkForPath(std::string_view filePath) {
 
 	// 3. Construct the full URL
 	// Format: scheme://host?query
-	NSString *deepLink = [NSString stringWithFormat:@"ppsspp://open?path=%@", encodedPath];
+	NSString *deepLink = [NSString stringWithFormat:@"kurohyou://open?path=%@", encodedPath];
 
 	// 4. Copy to the iOS System Clipboard (UIPasteboard). tvOS has none.
 #if !PPSSPP_PLATFORM(TVOS)

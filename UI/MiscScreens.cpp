@@ -392,7 +392,7 @@ void LogoScreen::Next() {
 			if (!gamePath.empty()) {
 				screenManager()->switchScreen(new EmuScreen(gamePath, boot_mountIso));
 			} else {
-				screenManager()->switchScreen(new MainScreen());
+				screenManager()->switchScreen(CreateHomeScreen());
 			}
 			screenManager()->push(new GameSettingsScreen(gamePath));
 			break;
@@ -404,7 +404,7 @@ void LogoScreen::Next() {
 			if (boot_filename.size()) {
 				screenManager()->switchScreen(new EmuScreen(gamePath, boot_mountIso));
 			} else {
-				screenManager()->switchScreen(new MainScreen());
+				screenManager()->switchScreen(CreateHomeScreen());
 			}
 			break;
 		}

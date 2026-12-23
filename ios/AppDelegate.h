@@ -12,7 +12,7 @@
 - (void)processFilePath:(NSString *)path;
 
 // Exports the game library to a caller app via a URL scheme callback.
-// The caller requests it with "ppsspp://gameInfo?scheme=<callerScheme>", and
+// The caller requests it with "kurohyou://gameInfo?scheme=<callerScheme>", and
 // PPSSPP responds by opening "<callerScheme>://ppsspp?games=<base64url-json>".
 - (void)exportLibraryToScheme:(NSString *)callerScheme;
 

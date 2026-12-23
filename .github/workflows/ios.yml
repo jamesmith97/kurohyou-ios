@@ -1,0 +1,51 @@
+# Builds the .ipa. Started by hand (Actions > iOS > Run workflow), since macOS minutes cost ten times
+# as much as Linux ones in a private repository. Upstream's workflows are removed for the same reason.
+name: iOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Check out submodules
+      run: .github/checkout-submodules.sh
+
+    - name: Install dependencies
+      run: |
+        brew install ldid
+        xcodebuild -version
+
+    - name: Setup ccache
+      uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+      with:
+        key: ios
+
+    - name: Build
+      env:
+        CC: clang
+        CXX: clang++
+        USE_CCACHE: 1
+        BUILD_NUMBER: ${{ github.run_number }}
+      run: |
+        export CCACHE_SLOPPINESS=pch_defines,clang_index_store,ivfsoverlay,include_file_ctime,include_file_mtime,modules,system_headers,time_macros
+        export CCACHE_FILECLONE=true CCACHE_DEPEND=true CCACHE_COMPILERCHECK=content
+        ./b-kurohyou-ios.sh
+
+    - name: Upload ipa
+      uses: actions/upload-artifact@v7
+      with:
+        name: Kurohyou-iOS
+        path: build/*.ipa
+        if-no-files-found: error

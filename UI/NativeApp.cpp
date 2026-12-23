@@ -1006,47 +1006,47 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 	} else if (cmdLineOptions.startScreen.has_value()) {
 		// Launch into specified start screen. This is useful for testing UI, more screens can be easily added here.
 		if (equals(cmdLineOptions.startScreen.value(), "touchscreentest")) {
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			g_screenManager->push(new TouchTestScreen(Path()));
 		} else if (equals(cmdLineOptions.startScreen.value(), "colortest")) {
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			g_screenManager->push(new ColorTestScreen());
 		} else if (equals(cmdLineOptions.startScreen.value(), "gamesettings")) {
 			if (skipLogo && boot_filename.empty()) {
-				g_screenManager->switchScreen(new MainScreen());
+				g_screenManager->switchScreen(CreateHomeScreen());
 				g_screenManager->push(new GameSettingsScreen(Path()));
 			} else {
 				g_screenManager->switchScreen(new LogoScreen(AfterLogoScreen::TO_GAME_SETTINGS));
 			}
 		} else if (equals(cmdLineOptions.startScreen.value(), "developertools")) {
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			GameSettingsScreen *settings = new GameSettingsScreen(Path());
 			settings->OpenDeveloperTools();
 			g_screenManager->push(settings);
 		} else if (equals(cmdLineOptions.startScreen.value(), "firmware")) {
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			g_screenManager->push(new FirmwareScreen(Path()));
 		} else if (equals(cmdLineOptions.startScreen.value(), "memsticksetup")) {
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			g_screenManager->push(new MemStickScreen(true));
 		} else if (equals(cmdLineOptions.startScreen.value(), "memstick")) {
 			// As opened from the settings, to move an existing memory stick.
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			g_screenManager->push(new MemStickScreen(false));
 		} else if (equals(cmdLineOptions.startScreen.value(), "storagetest")) {
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			g_screenManager->push(new StorageTestScreen());
 		} else if (equals(cmdLineOptions.startScreen.value(), "credits")) {
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			g_screenManager->push(new CreditsScreen());
 		} else if (equals(cmdLineOptions.startScreen.value(), "driver")) {
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			g_screenManager->push(new DriverManagerScreen(Path()));
 		} else if (equals(cmdLineOptions.startScreen.value(), "visualmapping")) {
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			g_screenManager->push(new VisualMappingScreen(Path()));
 		} else if (equals(cmdLineOptions.startScreen.value(), "store")) {
-			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->switchScreen(CreateHomeScreen());
 			g_screenManager->push(new StoreScreen());
 		} else {
 			WARN_LOG(Log::System, "Unknown start screen '%s'", cmdLineOptions.startScreen.value().c_str());
@@ -1054,14 +1054,14 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 		}
 	} else if (noVSHToBoot && boot_filename.empty()) {
 		INFO_LOG(Log::System, "--vsh: No bootable XMB installed, opening the firmware screen");
-		g_screenManager->switchScreen(new MainScreen());
+		g_screenManager->switchScreen(CreateHomeScreen());
 		g_screenManager->push(new FirmwareScreen(Path()));
 	} else if (skipLogo && IsInstallableArchive(boot_filename)) {
 		// Not something to boot. Open its install screen over the main screen, like the game browser does.
 		INFO_LOG(Log::System, "Opening install screen for '%s'", boot_filename.c_str());
 		const Path archive = boot_filename;
 		boot_filename.clear();
-		g_screenManager->switchScreen(new MainScreen());
+		g_screenManager->switchScreen(CreateHomeScreen());
 		if (archive.GetFileExtension() == ".pkg") {
 			g_screenManager->push(new InstallPkgScreen(archive));
 		} else {
@@ -1070,10 +1070,10 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 	} else if (skipLogo && !boot_filename.empty()) {
 		INFO_LOG(Log::System, "Launching EmuScreen with boot filename '%s'", boot_filename.c_str());
 		g_screenManager->switchScreen(new EmuScreen(boot_filename, boot_mountIso, g_cmdLineOptions.UmdAutoboot()));
-	} else if (!skipLogo) {
+	} else if (!skipLogo && !boot_filename.empty()) {
 		g_screenManager->switchScreen(new LogoScreen(AfterLogoScreen::DEFAULT));
 	} else {
-		g_screenManager->switchScreen(new MainScreen());
+		g_screenManager->switchScreen(CreateHomeScreen());
 	}
 
 	g_screenManager->SetBackgroundOverlayScreens(new BackgroundScreen(), new OSDOverlayScreen());

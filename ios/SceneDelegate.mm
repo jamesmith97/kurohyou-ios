@@ -21,7 +21,7 @@
 #include <vector>
 
 static NSString *ExtractDeepLinkPath(NSURL *url) {
-	if (![[url scheme] isEqualToString:@"ppsspp"]) {
+	if (![[url scheme] isEqualToString:@"kurohyou"]) {
 		return nil;
 	}
 
@@ -44,10 +44,10 @@ static NSString *ExtractOpenedFilePath(NSURL *url) {
 	return url.path;
 }
 
-// Detects a library-export request of the form "ppsspp://gameInfo?scheme=<callerScheme>"
+// Detects a library-export request of the form "kurohyou://gameInfo?scheme=<callerScheme>"
 // and returns the caller's URL scheme to respond to (or nil if it's not one).
 static NSString *ExtractGameInfoScheme(NSURL *url) {
-	if (![[url scheme] isEqualToString:@"ppsspp"]) {
+	if (![[url scheme] isEqualToString:@"kurohyou"]) {
 		return nil;
 	}
 	if (![[url host] isEqualToString:@"gameInfo"]) {

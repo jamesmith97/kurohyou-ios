@@ -206,7 +206,7 @@ bool EmuScreen::bootAllowStorage(const Path &filename) {
 
 	case PERMISSION_STATUS_DENIED:
 		if (!bootPending_) {
-			screenManager()->switchScreen(new MainScreen());
+			screenManager()->switchScreen(CreateHomeScreen());
 		}
 		return false;
 
@@ -315,7 +315,7 @@ void EmuScreen::ProcessGameBoot(const Path &filename) {
 		case CloudFileState::Cancelled:
 			waitedForCloudDownload_ = false;
 			bootPending_ = false;
-			screenManager()->switchScreen(new MainScreen());
+			screenManager()->switchScreen(CreateHomeScreen());
 			return;
 		case CloudFileState::Local:
 			if (waitedForCloudDownload_) {
@@ -702,7 +702,7 @@ void EmuScreen::sendMessage(UIMessage message, const char *value) {
 		if (!PSP_InitStart(PSP_CoreParameter())) {
 			bootPending_ = false;
 			WARN_LOG(Log::Loader, "Error resetting");
-			screenManager()->switchScreen(new MainScreen());
+			screenManager()->switchScreen(CreateHomeScreen());
 			return;
 		}
 	} else if (message == UIMessage::REQUEST_GAME_BOOT) {
@@ -1810,7 +1810,7 @@ bool EmuScreen::checkPowerDown() {
 
 void EmuScreen::leaveGame() {
 	// Switch screens even when exiting, so the game gets shut down the usual way.
-	screenManager()->switchScreen(new MainScreen());
+	screenManager()->switchScreen(CreateHomeScreen());
 	if (g_Config.bPauseMenuExitsEmulator) {
 		INFO_LOG(Log::System, "Game ended, exiting (--pause-menu-exit)");
 		System_ExitApp();
@@ -2137,7 +2137,7 @@ ScreenRenderFlags EmuScreen::RunEmulation(bool skipBufferEffects) {
 			if (!PSP_InitStart(PSP_CoreParameter())) {
 				bootPending_ = false;
 				WARN_LOG(Log::Loader, "Error resetting");
-				screenManager()->switchScreen(new MainScreen());
+				screenManager()->switchScreen(CreateHomeScreen());
 			}
 			return flags;
 		}
@@ -2343,7 +2343,15 @@ void EmuScreen::SetAutomationReady() {
 	}
 }
 
+static bool g_loadNewestStateOnce = false;
+
+void SetLoadNewestStateOnNextBoot(bool load) {
+	g_loadNewestStateOnce = load;
+}
+
 bool EmuScreen::AutoLoadSaveState() {
+	const bool loadNewestOnce = g_loadNewestStateOnce;
+	g_loadNewestStateOnce = false;
 	if (autoLoadFailed_) {
 		return false;
 	}
@@ -2353,7 +2361,7 @@ bool EmuScreen::AutoLoadSaveState() {
 	std::string gamePrefix = SaveState::GetGamePrefix(g_paramSFO);
 
 	int autoLoadMode = g_Config.iAutoLoadSaveState;
-	if (g_emuScreenAutomation.loadNewestState) {
+	if (loadNewestOnce || g_emuScreenAutomation.loadNewestState) {
 		autoLoadMode = (int)AutoLoadSaveState::NEWEST;
 	}
 

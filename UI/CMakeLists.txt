@@ -55,6 +55,8 @@ list(APPEND UISource
 	GameInfoCache.cpp
 	IAPScreen.cpp
 	IAPScreen.h
+	LauncherScreen.h
+	LauncherScreen.cpp
 	MainScreen.h
 	MainScreen.cpp
 	GameBrowser.h

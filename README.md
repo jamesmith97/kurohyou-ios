@@ -1,3 +1,23 @@
+Kurohyou for iOS
+================
+
+An unofficial iOS app for playing one PSP game, *Kurohyou: Ryu ga Gotoku Shinshou* (ULJM-05713, NPJH-50333), from an ISO of your own disc. It's a modified version of [PPSSPP](https://github.com/hrydgard/ppsspp) by Henrik Rydgård and contributors, and has the same license, GPL 2.0 or later. It has no connection with SEGA, Sony or the PPSSPP project. Please don't report its problems to PPSSPP.
+
+There are no game files in this repository or in the app, and none may be added.
+
+What's different from PPSSPP:
+
+- `UI/LauncherScreen.cpp`: the home screen, with the one game instead of a game list
+- `assets/themes/kurohyou.ini`, `ios/kurohyou-icon.svg`: colors and icon
+- Thai is the default language. The launcher's texts are in `[MainMenu]` in `assets/lang/th_TH.ini`
+- `CMakeLists.txt`, `ios/PPSSPP-Info.plist`: the app's name and ID, `app.kurohyou.launcher`
+
+To build the .ipa, run the iOS workflow under Actions, or `./b-kurohyou-ios.sh` on a Mac. The version is in `ios/VERSION`.
+
+To get PPSSPP's updates, merge its master: `git pull https://github.com/hrydgard/ppsspp.git master`
+
+PPSSPP's own readme follows.
+
 PPSSPP - a fast and portable PSP emulator
 =========================================
 

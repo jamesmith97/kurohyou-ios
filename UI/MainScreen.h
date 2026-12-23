@@ -43,6 +43,9 @@ struct HighlightedBackground {
 // download carries on. Does nothing except on iOS.
 void DropCloudLaunch();
 
+// The screen to show when no game is running. Returns a LauncherScreen, see LauncherScreen.cpp.
+Screen *CreateHomeScreen();
+
 class MainScreen : public UIBaseScreen {
 public:
 	MainScreen();

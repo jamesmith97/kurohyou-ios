@@ -503,6 +503,7 @@ public:
 	int iSettingsCurrentTab;
 
 	std::string sThemeName;
+	std::string sLauncherGamePath;  // The game file picked in LauncherScreen.
 
 	// These aren't saved, just for instant debugging.
 	bool bLogFrameDrops;
