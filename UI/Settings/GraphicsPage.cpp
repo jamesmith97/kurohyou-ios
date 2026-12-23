@@ -213,12 +213,224 @@ static bool HasBackendChoice() {
 	return count >= 2 || (count == 1 && g_Config.IsBackendEnabled(GPUBackend::VULKAN));
 }
 
+// The simple picture and frame rate choices at the top of the page. They only set the settings further down
+// and the list of postprocessing shaders, so what's shown is worked out from those each frame.
+static constexpr char SHARPEN_SHADER[] = "FSR-RCAS";
+
+struct PicturePreset {
+	const char *name;
+	int resolution;
+	bool sharpen;
+};
+
+static constexpr PicturePreset picturePresets[] = {
+	{ "Light (2x)", 2, false },
+	{ "Sharp (4x)", 4, false },
+	{ "Sharpest (5x + sharpening)", 5, true },  // 5x covers the screen height of the largest iPhones.
+};
+static constexpr int CUSTOM_PICTURE = ARRAY_SIZE(picturePresets);
+static constexpr const char *picturePresetNames[] = { picturePresets[0].name, picturePresets[1].name, picturePresets[2].name, "Custom" };
+static_assert(ARRAY_SIZE(picturePresetNames) == CUSTOM_PICTURE + 1);
+
+// Shaders offered as a filter: at most one of them is on. The first is for none.
+static constexpr const char *filterShaders[] = { "", "NaturalA", "AAColor", "PSPColor", "Vignette", "CRT" };
+static constexpr int CUSTOM_FILTER = ARRAY_SIZE(filterShaders);
+static constexpr const char *filterNames[] = { "Off", "Natural colors", "Vivid colors", "PSP screen colors", "Dark edges", "Old TV", "Custom" };
+static_assert(ARRAY_SIZE(filterNames) == CUSTOM_FILTER + 1);
+
+static constexpr char SMOOTH_EDGES_SHADER[] = "FXAA";
+static constexpr const char *smoothEdgesNames[] = { "Off", "On (FXAA)" };
+
+static constexpr const char *frameRateNames[] = { "Steady 30", "Up to 60, as the game runs" };
+
+static bool HasShader(std::string_view name) {
+	const std::vector<std::string> &shaders = g_Config.vPostShaderNames;
+	return std::find(shaders.begin(), shaders.end(), name) != shaders.end();
+}
+
+static void RemoveShader(std::string_view name) {
+	std::vector<std::string> &shaders = g_Config.vPostShaderNames;
+	shaders.erase(std::remove(shaders.begin(), shaders.end(), name), shaders.end());
+}
+
+// Sharpening comes last, after the shaders that change what it sharpens.
+static void SetSharpen(bool on) {
+	RemoveShader(SHARPEN_SHADER);
+	if (on) {
+		g_Config.vPostShaderNames.push_back(SHARPEN_SHADER);
+	}
+}
+
+static void OnShadersChanged() {
+	std::vector<std::string> &shaders = g_Config.vPostShaderNames;
+	FixPostShaderOrder(&shaders);
+	g_Config.bShaderChainRequires60FPS = PostShaderChainRequires60FPS(GetFullPostShadersChain(shaders));
+
+	System_PostUIMessage(UIMessage::GPU_CONFIG_CHANGED);
+	System_PostUIMessage(UIMessage::GPU_RENDER_RESIZED);
+	System_PostUIMessage(UIMessage::POSTSHADER_UPDATED);
+}
+
+static int CurrentPicturePreset() {
+	if (g_Config.bSoftwareRendering || g_Config.bSkipBufferEffects) {
+		return CUSTOM_PICTURE;
+	}
+	const bool sharpen = HasShader(SHARPEN_SHADER);
+	for (int i = 0; i < CUSTOM_PICTURE; i++) {
+		if (g_Config.iInternalResolution == picturePresets[i].resolution && sharpen == picturePresets[i].sharpen) {
+			return i;
+		}
+	}
+	return CUSTOM_PICTURE;
+}
+
+static void ApplyPicturePreset(int index) {
+	if (index < 0 || index >= CUSTOM_PICTURE) {
+		return;
+	}
+	g_Config.iInternalResolution = picturePresets[index].resolution;
+	g_Config.bSkipBufferEffects = false;
+	SetSharpen(picturePresets[index].sharpen);
+	OnShadersChanged();
+}
+
+static int CurrentSmoothEdges() {
+	return HasShader(SMOOTH_EDGES_SHADER) ? 1 : 0;
+}
+
+static void ApplySmoothEdges(int index) {
+	RemoveShader(SMOOTH_EDGES_SHADER);
+	if (index == 1) {
+		// Before the others, so it sees the game's own edges.
+		g_Config.vPostShaderNames.insert(g_Config.vPostShaderNames.begin(), SMOOTH_EDGES_SHADER);
+	}
+	OnShadersChanged();
+}
+
+static int CurrentFilter() {
+	int found = 0;
+	for (int i = 1; i < CUSTOM_FILTER; i++) {
+		if (HasShader(filterShaders[i])) {
+			if (found != 0) {
+				return CUSTOM_FILTER;
+			}
+			found = i;
+		}
+	}
+	return found;
+}
+
+static void ApplyFilter(int index) {
+	if (index < 0 || index >= CUSTOM_FILTER) {
+		return;
+	}
+	for (int i = 1; i < CUSTOM_FILTER; i++) {
+		RemoveShader(filterShaders[i]);
+	}
+	if (index != 0) {
+		const bool sharpen = HasShader(SHARPEN_SHADER);
+		g_Config.vPostShaderNames.push_back(filterShaders[index]);
+		SetSharpen(sharpen);
+	}
+	OnShadersChanged();
+}
+
+static int CurrentFrameRate() {
+	return g_Config.iLimitFrameRateTo30 == (int)FrameRateLimit30::ALWAYS ? 0 : 1;
+}
+
+static void ApplyFrameRate(int index) {
+	g_Config.iLimitFrameRateTo30 = (int)(index == 0 ? FrameRateLimit30::ALWAYS : FrameRateLimit30::AUTO);
+}
+
+// A choice between presets. What's shown isn't stored, but read back from the settings it changes.
+struct ShownPreset {
+	int shown_ = 0;
+};
+
+// ShownPreset is a base so that the value exists before PopupMultiChoice's constructor reads it.
+class PresetChoice : private ShownPreset, public UI::PopupMultiChoice {
+public:
+	PresetChoice(int (*current)(), void (*apply)(int), std::string_view text, const char *const *names, int count, ScreenManager *screenManager)
+		: PopupMultiChoice(&shown_, text, const_cast<const char **>(names), 0, count, I18NCat::GRAPHICS, screenManager), current_(current) {
+		OnChoice.Add([apply](UI::EventParams &e) { apply(e.a); });
+		Update();
+	}
+	void Update() override {
+		shown_ = current_();
+		PopupMultiChoice::Update();
+	}
+
+private:
+	int (*current_)();
+};
+
+static void AddShowStatusFlag(SettingsPage *page, ShowStatusFlags flag, const char *text) {
+	page->Custom(text, [flag, text](UI::ViewGroup *parent) -> UI::View * {
+		return parent->Add(new UI::BitCheckBox(&g_Config.iShowStatusFlags, (int)flag, T(I18NCat::GRAPHICS, text)));
+	});
+}
+
+typedef int (*PresetGetter)();
+typedef void (*PresetSetter)(int);
+
+// If custom is set, it's the index of a name that's only shown when the settings match none of the presets.
+template <size_t N>
+static SettingItem &AddPresetChoice(SettingsPage *page, const char *text, const char *const (&names)[N], PresetGetter current, PresetSetter apply, int custom = -1) {
+	SettingsPageHost *host = page->Host();
+	const char *const *choices = names;
+	return page->Custom(text, [=](UI::ViewGroup *parent) -> UI::View * {
+		PresetChoice *choice = parent->Add(new PresetChoice(current, apply, T(I18NCat::GRAPHICS, text), choices, (int)N, host->PageScreenManager()));
+		if (custom >= 0) {
+			choice->HideChoice(custom);
+		}
+		return choice;
+	});
+}
+
+static void AddPictureSettings(SettingsPage *page) {
+	Draw::DrawContext *draw = page->Host()->PageScreenManager()->getDrawContext();
+	const auto usesFramebuffers = [] {
+		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
+	};
+
+	page->Header("Picture and frame rate");
+	AddPresetChoice(page, "Picture", picturePresetNames, &CurrentPicturePreset, &ApplyPicturePreset, CUSTOM_PICTURE)
+		.Disabled(&g_Config.bSoftwareRendering).Hint({I18NCat::GRAPHICS, "Picture Tip", "If the game stutters or the phone gets hot, pick a lighter one."});
+	page->Setting(&g_Config.iInternalResolution).EnabledFunc(usesFramebuffers);
+	AddPresetChoice(page, "Smooth jagged edges", smoothEdgesNames, &CurrentSmoothEdges, &ApplySmoothEdges).EnabledFunc(usesFramebuffers);
+
+	if (draw->GetDeviceCaps().multiSampleLevelsMask != 1) {
+		page->Setting(&g_Config.iMultiSampleLevel).EnabledFunc(usesFramebuffers).Setup([draw](UI::View *view) {
+			UI::PopupMultiChoice *msaaChoice = static_cast<UI::PopupMultiChoice *>(view);
+			if (g_Config.iMultiSampleLevel > 1 && draw->GetDeviceCaps().isTilingGPU) {
+				msaaChoice->SetIconRight(ImageID("I_WARNING"), 0.7f);
+			}
+			// Hide unsupported levels.
+			for (int i = 1; i < msaaChoice->NumChoices(); i++) {
+				if ((draw->GetDeviceCaps().multiSampleLevelsMask & (1 << i)) == 0) {
+					msaaChoice->HideChoice(i);
+				} else if (i > 0 && draw->GetDeviceCaps().isTilingGPU) {
+					msaaChoice->SetChoiceIcon(i, ImageID("I_WARNING"));
+				}
+			}
+		});
+	}
+
+	AddPresetChoice(page, "Filter", filterNames, &CurrentFilter, &ApplyFilter, CUSTOM_FILTER).EnabledFunc(usesFramebuffers);
+	AddPresetChoice(page, "Frame rate", frameRateNames, &CurrentFrameRate, &ApplyFrameRate)
+		.Hint({I18NCat::GRAPHICS, "Frame rate Tip", "The game decides how many frames it draws, so 60 can't be forced. If the game slows down at 30, go back to 60."});
+	AddShowStatusFlag(page, ShowStatusFlags::FPS_COUNTER, "Show FPS Counter");
+}
+
 void BuildGraphicsSettings(SettingsPage *page) {
 	using namespace UI;
 	SettingsPageHost *host = page->Host();
 
 	Draw::DrawContext *draw = host->PageScreenManager()->getDrawContext();
 	int deviceType = System_GetPropertyInt(SYSPROP_DEVICE_TYPE);
+
+	AddPictureSettings(page);
 
 	page->Header("Rendering");
 
@@ -276,32 +488,9 @@ void BuildGraphicsSettings(SettingsPage *page) {
 		}
 	}
 
-	page->Setting(&g_Config.iInternalResolution).EnabledFunc([] {
-		return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
-	});
-
 	if (deviceType != DEVICE_TYPE_VR) {
 		page->Setting(&g_Config.bSoftwareRendering).EnabledFunc([] {
 			return !PSP_IsInited();
-		});
-	}
-
-	if (draw->GetDeviceCaps().multiSampleLevelsMask != 1) {
-		page->Setting(&g_Config.iMultiSampleLevel).EnabledFunc([] {
-			return !g_Config.bSoftwareRendering && !g_Config.bSkipBufferEffects;
-		}).Setup([draw](View *view) {
-			PopupMultiChoice *msaaChoice = static_cast<PopupMultiChoice *>(view);
-			if (g_Config.iMultiSampleLevel > 1 && draw->GetDeviceCaps().isTilingGPU) {
-				msaaChoice->SetIconRight(ImageID("I_WARNING"), 0.7f);
-			}
-			// Hide unsupported levels.
-			for (int i = 1; i < msaaChoice->NumChoices(); i++) {
-				if ((draw->GetDeviceCaps().multiSampleLevelsMask & (1 << i)) == 0) {
-					msaaChoice->HideChoice(i);
-				} else if (i > 0 && draw->GetDeviceCaps().isTilingGPU) {
-					msaaChoice->SetChoiceIcon(i, ImageID("I_WARNING"));
-				}
-			}
 		});
 	}
 
@@ -471,15 +660,9 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	}
 
 	page->Header("Overlay Information");
-	auto addStatusFlag = [page](ShowStatusFlags flag, const char *text) {
-		page->Custom(text, [flag, text](UI::ViewGroup *parent) -> UI::View * {
-			return parent->Add(new BitCheckBox(&g_Config.iShowStatusFlags, (int)flag, T(I18NCat::GRAPHICS, text)));
-		});
-	};
-	addStatusFlag(ShowStatusFlags::FPS_COUNTER, "Show FPS Counter");
-	addStatusFlag(ShowStatusFlags::SPEED_COUNTER, "Show Speed");
+	AddShowStatusFlag(page, ShowStatusFlags::SPEED_COUNTER, "Show Speed");
 	if (System_GetPropertyBool(SYSPROP_CAN_READ_BATTERY_PERCENTAGE)) {
-		addStatusFlag(ShowStatusFlags::BATTERY_PERCENT, "Show Battery %");
+		AddShowStatusFlag(page, ShowStatusFlags::BATTERY_PERCENT, "Show Battery %");
 	}
 	page->Custom({ I18NCat::DEVELOPER, "Debug overlay" }, [host](UI::ViewGroup *parent) -> UI::View * {
 		AddOverlayList(parent, host->PageScreenManager());

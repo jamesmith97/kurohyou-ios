@@ -609,7 +609,7 @@ static constexpr ConfigSetting cpuSettings[] = {
 };
 
 static int DefaultInternalResolution() {
-	// Auto on Windows and Linux, 2x on large screens and iOS, 1x elsewhere.
+	// Auto on Windows and Linux, 4x on iOS (the "Sharp" preset), 2x on large screens, 1x elsewhere.
 #if PPSSPP_PLATFORM(ANDROID)
 	if (System_GetPropertyInt(SYSPROP_DEVICE_TYPE) == DEVICE_TYPE_VR) {
 		return 4;
@@ -619,7 +619,7 @@ static int DefaultInternalResolution() {
 	INFO_LOG(Log::Config, "Longest display side: %d pixels. Choosing scale %d", longestDisplaySide, scale);
 	return scale;
 #elif PPSSPP_PLATFORM(IOS)
-	return 2;
+	return 4;
 #else
 	return 0;
 #endif
