@@ -4,13 +4,19 @@ name: iOS
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Machine to build on. Try another when GitHub has none free.
+        type: choice
+        default: macos-latest
+        options: [macos-latest, macos-15, macos-14, macos-15-intel]
 
 permissions:
   contents: write
 
 jobs:
   ipa:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@v7
@@ -26,7 +32,7 @@ jobs:
     - name: Setup ccache
       uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
       with:
-        key: ios
+        key: ios-${{ inputs.runner }}
 
     - name: Build
       env:
