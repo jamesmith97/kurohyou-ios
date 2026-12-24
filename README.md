@@ -1,13 +1,13 @@
 Kurohyou for iOS
 ================
 
-An unofficial iOS app for playing one PSP game, *Kurohyou: Ryu ga Gotoku Shinshou* (ULJM-05713, NPJH-50333), from an ISO of your own disc. It's a modified version of [PPSSPP](https://github.com/hrydgard/ppsspp) by Henrik Rydgård and contributors, and has the same license, GPL 2.0 or later. It has no connection with SEGA, Sony or the PPSSPP project. Please don't report its problems to PPSSPP.
+An unofficial iOS app for playing two PSP games, *Kurohyou: Ryu ga Gotoku Shinshou* and *Kurohyou 2: Ryu ga Gotoku Ashura Hen*, from an ISO or CHD of your own disc. It's a modified version of [PPSSPP](https://github.com/hrydgard/ppsspp) by Henrik Rydgård and contributors, and has the same license, GPL 2.0 or later. It has no connection with SEGA, Sony or the PPSSPP project. Please don't report its problems to PPSSPP.
 
 There are no game files in this repository or in the app, and none may be added.
 
 What's different from PPSSPP:
 
-- `UI/LauncherScreen.cpp`: the home screen, with the one game instead of a game list
+- `UI/LauncherScreen.cpp`: the home screen, with the two games instead of a game list
 - `assets/themes/kurohyou.ini`, `ios/kurohyou-icon.svg`: colors and icon
 - `assets/launcher/background.jpg`: the launcher's background, made with an AI image generator. The man isn't a real person or a character of the game. `backdrop.jpg` is the same picture, blurred, for behind the settings
 - `assets/launcher/tattoo.png`: the pattern on the buttons, also made with an AI image generator

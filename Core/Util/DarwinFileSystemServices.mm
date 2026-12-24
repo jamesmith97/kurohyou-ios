@@ -56,7 +56,34 @@ static void addBookmark(NSURL *url);
 #if !PPSSPP_PLATFORM(TVOS)
 @interface DocumentPickerDelegate : NSObject <UIDocumentPickerDelegate>
 @property DarwinDirectoryPanelCallback panelCallback;
+@property BOOL importCopy;  // The picker made a temporary copy, to be moved into the app's folder.
 @end
+
+// Moves a temporary copy of a game made by the document picker into the app's folder.
+// Returns nil and sets error if it fails.
+static NSURL *ImportGameFile(NSURL *url, NSError **error) {
+	NSFileManager *fm = [NSFileManager defaultManager];
+	Path dir = g_Config.memStickDirectory;
+	if (dir.empty())
+		dir = DarwinFileSystemServices::defaultMemoryStickPath();
+	NSURL *dirURL = [NSURL fileURLWithPath:@(dir.c_str()) isDirectory:YES];
+
+	const unsigned long long size = [[fm attributesOfItemAtPath:url.path error:nil] fileSize];
+	NSString *base = url.lastPathComponent.stringByDeletingPathExtension;
+	NSString *extension = url.pathExtension.length ? [@"." stringByAppendingString:url.pathExtension] : @"";
+	NSURL *target = [dirURL URLByAppendingPathComponent:url.lastPathComponent];
+	for (int i = 2; [fm fileExistsAtPath:target.path]; i++) {
+		if ([[fm attributesOfItemAtPath:target.path error:nil] fileSize] == size &&
+			[fm contentsEqualAtPath:target.path andPath:url.path]) {
+			// Already there, like when the file was picked from the app's own folder.
+			[fm removeItemAtURL:url error:nil];
+			return target;
+		}
+		// Never replace a file of the user's.
+		target = [dirURL URLByAppendingPathComponent:[NSString stringWithFormat:@"%@ %d%@", base, i, extension]];
+	}
+	return [fm moveItemAtURL:url toURL:target error:error] ? target : nil;
+}
 
 @implementation DocumentPickerDelegate
 -(instancetype)initWithCallback: (DarwinDirectoryPanelCallback)panelCallback {
@@ -73,11 +100,32 @@ static void addBookmark(NSURL *url);
 		return;
 	}
 
+	if (self.importCopy) {
+		DarwinDirectoryPanelCallback callback = self.panelCallback;
+		[sharedViewController hideKeyboard];
+		DarwinFileSystemServices::ClearDelegate();
+		dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+			NSError *error = nil;
+			NSURL *imported = ImportGameFile(url, &error);
+			if (imported) {
+				INFO_LOG(Log::System, "Imported game file: %s", imported.path.UTF8String);
+				callback(true, Path(imported.path.UTF8String));
+			} else {
+				ERROR_LOG(Log::System, "Failed to import game file: %s", error.localizedDescription.UTF8String);
+				auto mm = GetI18NCategory(I18NCat::MAINMENU);
+				g_OSD.Show(OSDType::MESSAGE_ERROR, mm->T("Couldn't copy the game file into the app"), error.localizedDescription.UTF8String ?: "", 10.0f);
+				callback(false, Path());
+			}
+		});
+		return;
+	}
+
 	addBookmark(url);
 
 	// 1. Start accessing the resource
 	BOOL success = [url startAccessingSecurityScopedResource];
-	if (success) {
+	// Files in the app's own folder aren't security scoped, but can be read anyway.
+	if (success || [[NSFileManager defaultManager] isReadableFileAtPath:url.path]) {
 		// 2. Pass the path to PPSSPP
 		// You should call stopAccessingSecurityScopedResource
 		// when the file is closed, otherwise you "leak" kernel permissions.
@@ -532,15 +580,20 @@ void DarwinFileSystemServices::presentDirectoryPanel(
 		}
 
 		// Open, not import - we don't want the files copied, we handle that ourselves if needed.
+		// Except for games: access to a file outside the app can fail or be lost, notably when the app
+		// was signed by a sideloading tool, and a file in iCloud has to be downloaded. A copy always works.
+		const BOOL importCopy = allowFiles && !allowDirectories && fileType == BrowseFileType::BOOTABLE;
 		NSMutableArray<UTType *> *types = [NSMutableArray array];
 		if (allowDirectories)
 			[types addObject:UTTypeFolder];
 		if (allowFiles)
 			[types addObject:UTTypeItem];
-		UIDocumentPickerViewController *pickerVC = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types];
+		UIDocumentPickerViewController *pickerVC = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:importCopy];
 		// What if you wanted to go to heaven, but then God showed you the next few lines?
 		// serious note: have to do this, because __pickerDelegate has to stay retained as a class property
-		__pickerDelegate = (void *)CFBridgingRetain([[DocumentPickerDelegate alloc] initWithCallback:panelCallback]);
+		DocumentPickerDelegate *delegate = [[DocumentPickerDelegate alloc] initWithCallback:panelCallback];
+		delegate.importCopy = importCopy;
+		__pickerDelegate = (void *)CFBridgingRetain(delegate);
 		pickerVC.delegate = (__bridge DocumentPickerDelegate *)__pickerDelegate;
 		[rootViewController presentViewController:pickerVC animated:true completion:nil];
 #endif

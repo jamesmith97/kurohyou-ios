@@ -368,6 +368,8 @@ static constexpr ConfigSetting generalSettings[] = {
 		.Label(I18NCat::DEVELOPER, "Enable FPU exceptions"),
 	ConfigSetting("CurrentDirectory", SETTING(g_Config, currentDirectory), "", CfgFlag::DEFAULT),
 	ConfigSetting("LauncherGamePath", SETTING(g_Config, sLauncherGamePath), "", CfgFlag::DEFAULT),
+	ConfigSetting("LauncherGamePath2", SETTING(g_Config, sLauncherGamePath2), "", CfgFlag::DEFAULT),
+	ConfigSetting("LauncherPart", SETTING(g_Config, iLauncherPart), 0, CfgFlag::DEFAULT),
 	ConfigSetting("ShowDebuggerOnLoad", SETTING(g_Config, bShowDebuggerOnLoad), false, CfgFlag::DEFAULT),
 	ConfigSetting("ShowImDebugger", SETTING(g_Config, bShowImDebugger), false, CfgFlag::DONT_SAVE),
 	ConfigSetting("CheckForNewVersion", SETTING(g_Config, bCheckForNewVersion), false, CfgFlag::DEFAULT)
@@ -488,7 +490,7 @@ static constexpr ConfigSetting generalSettings[] = {
 		.Label(I18NCat::SYSTEM, "Ask for exit confirmation after seconds").Range(0, 1200).Units("seconds").ZeroLabel("Off"),
 
 #if PPSSPP_PLATFORM(ANDROID) || PPSSPP_PLATFORM(IOS)
-	ConfigSetting("ScreenRotation", SETTING(g_Config, iScreenRotation), ROTATION_AUTO, CfgFlag::DEFAULT),
+	ConfigSetting("ScreenRotation", SETTING(g_Config, iScreenRotation), ROTATION_AUTO_HORIZONTAL, CfgFlag::DEFAULT),
 #endif
 
 	ConfigSetting("BackgroundAnimation", SETTING(g_Config, iBackgroundAnimation), (int)BackgroundAnimation::OFF, CfgFlag::DEFAULT)
@@ -2274,6 +2276,14 @@ void Config::PostLoadCleanup() {
 	if (iScreenRotation == ROTATION_LOCKED_VERTICAL180) {
 		iScreenRotation = ROTATION_LOCKED_VERTICAL;
 	}
+
+#if PPSSPP_PLATFORM(IOS)
+	// This app is landscape only. Older versions of it saved ROTATION_AUTO.
+	if (iScreenRotation == ROTATION_AUTO || iScreenRotation == ROTATION_LOCKED_VERTICAL) {
+		iScreenRotation = ROTATION_AUTO_HORIZONTAL;
+	}
+#endif
+	iLauncherPart = std::clamp(iLauncherPart, 0, 1);
 
 	// Clamp save state slot count to somewhat sane limits.
 	iSaveStateSlotCount = std::clamp(iSaveStateSlotCount, 1, 100);

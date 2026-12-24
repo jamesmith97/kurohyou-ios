@@ -21,7 +21,7 @@
 
 #include "UI/MainScreen.h"
 
-// The home screen of this fork, in place of PPSSPP's game list: a launcher for Kurohyou alone.
+// The home screen of this fork, in place of PPSSPP's game list: a launcher for the two Kurohyou games.
 // It derives from MainScreen for the parts that aren't about the list, like booting a game that was
 // opened from another app, or waiting for iCloud to download it.
 class LauncherScreen : public MainScreen {
@@ -48,21 +48,32 @@ private:
 		UNREADABLE,
 	};
 
-	void SetGame(const Path &path, bool save);
+	// What's known about one of the two games.
+	struct Game {
+		Path path;
+		GameState state = GameState::NONE;
+		bool cloudFile = false;  // In iCloud Drive and not on the device, so nothing is known about it.
+		std::string discID;
+		std::string resumeDate;  // Of the newest save state. Empty if there's none.
+	};
+
+	Game &Current() { return games_[part_]; }
+	void SetPart(int part);
+	void SetGame(int part, const Path &path);
 	void PickGame();
 	void Play(bool resume);
-	void CheckGame();
+	void CheckGame(int part);
 	void SearchForGame();
 	void AddCandidates(const Path &dir);
 
 	void CreateInfoViews(UI::LinearLayout *parent);
 	void CreateButtons(UI::LinearLayout *parent);
 
-	Path gamePath_;
-	GameState state_ = GameState::NONE;
-	bool cloudFile_ = false;  // In iCloud Drive and not on the device, so nothing is known about it.
-	std::string discID_;
-	std::string resumeDate_;  // Of the newest save state. Empty if there's none.
+	static constexpr int NUM_PARTS = 2;
+	Game games_[NUM_PARTS];
+	int part_ = 0;  // The one shown.
+	bool partChosen_ = false;  // By the user, so don't switch to the other when it's found.
+	bool picking_ = false;  // The file picker is open, or iOS is copying the file into the app.
 
 	// Files that might be the game, with the size they had when we looked at them. A file that's
 	// still being copied can't be read yet, so it's looked at again when the size changes.
@@ -73,5 +84,6 @@ private:
 	bool backgroundLoaded_ = false;  // Or failed to.
 };
 
-// Whether this is a disc ID of Kurohyou: Ryu ga Gotoku Shinshou.
-bool IsKurohyouID(std::string_view discID);
+// Which of the games has this disc ID: 0 for Kurohyou: Ryu ga Gotoku Shinshou, 1 for
+// Kurohyou 2: Ryu ga Gotoku Ashura Hen, -1 for neither.
+int KurohyouPart(std::string_view discID);

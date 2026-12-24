@@ -13,6 +13,8 @@
 // If not, see http://www.gnu.org/licenses/
 
 #include <algorithm>
+#include <string>
+#include <vector>
 
 #include "ppsspp_config.h"
 
@@ -27,6 +29,7 @@
 #include "Common/UI/Context.h"
 #include "Common/UI/Root.h"
 #include "Common/UI/ScreenManager.h"
+#include "Common/UI/TabHolder.h"
 #include "Common/UI/View.h"
 #include "Common/UI/ViewGroup.h"
 #include "Core/Config.h"
@@ -45,18 +48,33 @@ static constexpr uint32_t ACCENT_COLOR = 0xFF2A1FC8;  // ABGR: a dark red.
 static constexpr uint32_t DIM_TEXT_COLOR = 0xFFB8B8B8;
 static constexpr double SEARCH_INTERVAL = 3.0;
 
-bool IsKurohyouID(std::string_view discID) {
-	return discID == "ULJM05713" || discID == "NPJH50333";
+int KurohyouPart(std::string_view discID) {
+	static const std::string_view ids[2][4] = {
+		{ "ULJM05713", "ULJM08047", "ULAS42244", "NPJH50333" },
+		{ "ULJM05989", "NPJH50562" },
+	};
+	for (int part = 0; part < 2; part++) {
+		for (std::string_view id : ids[part]) {
+			if (!id.empty() && id == discID) {
+				return part;
+			}
+		}
+	}
+	return -1;
+}
+
+static std::string &SavedGamePath(int part) {
+	return part == 0 ? g_Config.sLauncherGamePath : g_Config.sLauncherGamePath2;
 }
 
 Screen *CreateHomeScreen() {
 	return new LauncherScreen();
 }
 
-// The name of the game, with a red bar to the left of it.
+// The name of the app and the game, with a red bar to the left of it.
 class LauncherTitleView : public UI::InertView {
 public:
-	explicit LauncherTitleView(UI::LayoutParams *layoutParams) : InertView(layoutParams) {}
+	LauncherTitleView(int part, UI::LayoutParams *layoutParams) : InertView(layoutParams), part_(part) {}
 
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
 		w = 0.0f;
@@ -65,20 +83,59 @@ public:
 	void Draw(UIContext &dc) override {
 		dc.FillRect(UI::Drawable(ACCENT_COLOR), Bounds(bounds_.x, bounds_.y + 4.0f, 6.0f, bounds_.h - 8.0f));
 		dc.SetFontScale(1.6f, 1.6f);
-		dc.DrawText(dc.GetTheme().uiFontBig, "KUROHYOU", bounds_.x + 22.0f, bounds_.y + 2.0f, 0xFFFFFFFF);
+		dc.DrawText(dc.GetTheme().uiFontBig, "KUROHYOU 1+2", bounds_.x + 22.0f, bounds_.y + 2.0f, 0xFFFFFFFF);
 		dc.SetFontScale(1.0f, 1.0f);
-		dc.DrawText(dc.GetTheme().uiFontSmall, "Ryu ga Gotoku Shinshou", bounds_.x + 22.0f, bounds_.y2() - 8.0f, DIM_TEXT_COLOR, ALIGN_BOTTOMLEFT);
+		dc.DrawText(dc.GetTheme().uiFontSmall, Subtitle(), bounds_.x + 22.0f, bounds_.y2() - 8.0f, DIM_TEXT_COLOR, ALIGN_BOTTOMLEFT);
 	}
-	std::string DescribeText() const override { return "Kurohyou: Ryu ga Gotoku Shinshou"; }
+	std::string DescribeText() const override { return std::string("Kurohyou 1+2: ") + Subtitle(); }
+
+private:
+	const char *Subtitle() const { return part_ == 0 ? "Ryu ga Gotoku Shinshou" : "Ryu ga Gotoku Ashura Hen"; }
+
+	int part_;
 };
 
-LauncherScreen::LauncherScreen() {
-	Path saved(g_Config.sLauncherGamePath);
-	if (!saved.empty()) {
+// A switch between the two games: a pill, with the chosen side filled.
+class LauncherPartSwitch : public UI::ChoiceStrip {
+public:
+	explicit LauncherPartSwitch(UI::LayoutParams *layoutParams) : ChoiceStrip(ORIENT_HORIZONTAL, layoutParams) {}
+
+	void AddPart(std::string_view title) {
+		titles_.emplace_back(title);
+		AddChoice(title);
+		views_.back()->ReplaceLayoutParams(new UI::LinearLayoutParams(110.0f, 48.0f));
+	}
+	void Draw(UIContext &dc) override {
+		const float radius = bounds_.h * 0.5f;
+		dc.Draw()->DrawRoundRect(bounds_, radius, 0x90181410);
+		for (size_t i = 0; i < views_.size(); i++) {
+			const Bounds &side = views_[i]->GetBounds();
+			const bool selected = (int)i == GetSelection();
+			if (selected) {
+				dc.Draw()->DrawRoundRect(side.Inset(4.0f, 4.0f), radius - 4.0f, ACCENT_COLOR);
+			}
+			if (views_[i]->HasFocus() && UI::IsFocusMovementEnabled()) {
+				dc.Draw()->DrawRoundRect(side.Inset(4.0f, 4.0f), radius - 4.0f, 0xFFFFFFFF, RoundRectStyle::OutlineThin);
+			}
+			dc.DrawText(dc.GetTheme().uiFont, titles_[i], side.centerX(), side.centerY(), selected ? 0xFFFFFFFF : DIM_TEXT_COLOR, ALIGN_CENTER);
+		}
+		dc.Draw()->DrawRoundRect(bounds_, radius, 0x40FFFFFF, RoundRectStyle::OutlineThin);
+	}
+
+private:
+	std::vector<std::string> titles_;
+};
+
+LauncherScreen::LauncherScreen() : part_(g_Config.iLauncherPart) {
+	for (int part = 0; part < NUM_PARTS; part++) {
+		Path saved(SavedGamePath(part));
+		if (saved.empty()) {
+			continue;
+		}
 		// On iOS, the app's folder moves with each update, and files elsewhere need their access renewed.
 		TryUpdateSavedPath(&saved);
 		if (File::Exists(saved)) {
-			SetGame(saved, false);
+			SetGame(part, saved);
 		}
 	}
 }
@@ -89,55 +146,80 @@ LauncherScreen::~LauncherScreen() {
 	}
 }
 
-void LauncherScreen::SetGame(const Path &path, bool save) {
-	gamePath_ = path;
-	discID_.clear();
-	resumeDate_.clear();
-	cloudFile_ = false;
-	state_ = path.empty() ? GameState::NONE : GameState::CHECKING;
-	if (save) {
-		g_Config.sLauncherGamePath = path.ToString();
-		g_Config.Save("LauncherScreen::SetGame");
-	}
+void LauncherScreen::SetPart(int part) {
+	part_ = part;
+	g_Config.iLauncherPart = part;
+	g_Config.Save("LauncherScreen::SetPart");
+	RecreateViews();
+}
+
+// The path is saved once CheckGame() has seen that it's a game.
+void LauncherScreen::SetGame(int part, const Path &path) {
+	games_[part] = Game();
+	games_[part].path = path;
+	games_[part].state = path.empty() ? GameState::NONE : GameState::CHECKING;
 }
 
 void LauncherScreen::PickGame() {
 	auto mm = GetI18NCategory(I18NCat::MAINMENU);
+	picking_ = true;
+	RecreateViews();
 	System_BrowseForFile(GetRequesterToken(), mm->T("Choose game file"), BrowseFileType::BOOTABLE, [this](std::string_view value, int) {
 		const Path path(value);
 		// The file may have been replaced since we last read it.
 		g_gameInfoCache->Forget(path);
-		SetGame(path, true);
+		picking_ = false;
+		SetGame(part_, path);
+		RecreateViews();
+	}, [this](int) {
+		picking_ = false;
 		RecreateViews();
 	});
 }
 
 void LauncherScreen::Play(bool resume) {
 	SetLoadNewestStateOnNextBoot(resume);
-	System_PostUIMessage(UIMessage::REQUEST_GAME_BOOT, gamePath_.ToString());
+	System_PostUIMessage(UIMessage::REQUEST_GAME_BOOT, Current().path.ToString());
 }
 
-void LauncherScreen::CheckGame() {
-	std::shared_ptr<GameInfo> info = g_gameInfoCache->GetInfo(nullptr, gamePath_, GameInfoFlags::FILE_TYPE | GameInfoFlags::PARAM_SFO);
+void LauncherScreen::CheckGame(int part) {
+	const Path path = games_[part].path;
+	std::shared_ptr<GameInfo> info = g_gameInfoCache->GetInfo(nullptr, path, GameInfoFlags::FILE_TYPE | GameInfoFlags::PARAM_SFO);
 	if (!info->Ready(GameInfoFlags::FILE_TYPE | GameInfoFlags::PARAM_SFO)) {
 		return;
 	}
 
-	discID_ = info->id;
-	cloudFile_ = info->notDownloaded;
-	if (cloudFile_) {
+	const int actualPart = KurohyouPart(info->id);
+	if (actualPart >= 0 && actualPart != part) {
+		// The other game was picked. Bring back what was here, and show that one.
+		Path saved(SavedGamePath(part));
+		TryUpdateSavedPath(&saved);
+		SetGame(part, !saved.empty() && saved != path && File::Exists(saved) ? saved : Path());
+		SetGame(actualPart, path);
+		SetPart(actualPart);
+		return;
+	}
+
+	Game &game = games_[part];
+	game.discID = info->id;
+	game.cloudFile = info->notDownloaded;
+	if (game.cloudFile) {
 		// Starting it downloads it, with a progress bar.
-		state_ = GameState::READY;
-	} else if (IsKurohyouID(discID_)) {
-		state_ = GameState::READY;
+		game.state = GameState::READY;
+	} else if (actualPart == part) {
+		game.state = GameState::READY;
 		const std::string prefix = SaveState::GetGamePrefix(info->GetParamSFO());
 		SaveState::Rescan(prefix);
 		const int slot = SaveState::GetNewestSlot(prefix);
 		if (slot >= 0) {
-			resumeDate_ = SaveState::GetSlotDateAsString(prefix, slot);
+			game.resumeDate = SaveState::GetSlotDateAsString(prefix, slot);
 		}
 	} else {
-		state_ = discID_.empty() ? GameState::UNREADABLE : GameState::OTHER_GAME;
+		game.state = game.discID.empty() ? GameState::UNREADABLE : GameState::OTHER_GAME;
+	}
+	if (game.state != GameState::UNREADABLE && SavedGamePath(part) != path.ToString()) {
+		SavedGamePath(part) = path.ToString();
+		g_Config.Save("LauncherScreen::CheckGame");
 	}
 	RecreateViews();
 }
@@ -166,10 +248,13 @@ void LauncherScreen::SearchForGame() {
 	if (now >= nextSearch_) {
 		nextSearch_ = now + SEARCH_INTERVAL;
 		AddCandidates(g_Config.memStickDirectory);
+		AddCandidates(g_Config.memStickDirectory / "Inbox");  // Where iOS puts files sent by other apps.
 		AddCandidates(GetSysDirectory(DIRECTORY_GAME));
-		const Path installed = GetSysDirectory(DIRECTORY_GAME) / "NPJH50333";
-		if (File::Exists(installed / "EBOOT.PBP")) {
-			candidates_.emplace(installed.ToString(), 0);
+		for (const char *id : { "NPJH50333", "NPJH50562" }) {
+			const Path installed = GetSysDirectory(DIRECTORY_GAME) / id;
+			if (File::Exists(installed / "EBOOT.PBP")) {
+				candidates_.emplace(installed.ToString(), 0);
+			}
 		}
 		// A game opened from the Files app ends up here.
 		for (const std::string &recent : g_recentFiles.GetRecentFiles()) {
@@ -180,20 +265,28 @@ void LauncherScreen::SearchForGame() {
 	for (const auto &[name, size] : candidates_) {
 		const Path path(name);
 		std::shared_ptr<GameInfo> info = g_gameInfoCache->GetInfo(nullptr, path, GameInfoFlags::FILE_TYPE | GameInfoFlags::PARAM_SFO);
-		if (info->Ready(GameInfoFlags::FILE_TYPE | GameInfoFlags::PARAM_SFO) && IsKurohyouID(info->id)) {
-			SetGame(path, true);
-			return;
+		if (!info->Ready(GameInfoFlags::FILE_TYPE | GameInfoFlags::PARAM_SFO)) {
+			continue;
+		}
+		const int part = KurohyouPart(info->id);
+		if (part >= 0 && games_[part].state == GameState::NONE) {
+			SetGame(part, path);
+			if (part != part_ && Current().state == GameState::NONE && !partChosen_) {
+				SetPart(part);
+			}
 		}
 	}
 }
 
 void LauncherScreen::update() {
 	MainScreen::update();
-	if (state_ == GameState::NONE) {
+	if (games_[0].state == GameState::NONE || games_[1].state == GameState::NONE) {
 		SearchForGame();
 	}
-	if (state_ == GameState::CHECKING) {
-		CheckGame();
+	for (int part = 0; part < NUM_PARTS; part++) {
+		if (games_[part].state == GameState::CHECKING) {
+			CheckGame(part);
+		}
 	}
 }
 
@@ -246,8 +339,20 @@ void LauncherScreen::CreateInfoViews(UI::LinearLayout *parent) {
 	using namespace UI;
 	auto mm = GetI18NCategory(I18NCat::MAINMENU);
 
-	parent->Add(new LauncherTitleView(new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT)));
-	parent->Add(new Spacer(20.0f));
+	parent->Add(new LauncherTitleView(part_, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT)));
+	parent->Add(new Spacer(12.0f));
+
+	LauncherPartSwitch *parts = parent->Add(new LauncherPartSwitch(new LinearLayoutParams(WRAP_CONTENT, WRAP_CONTENT)));
+	parts->AddPart(mm->T("Part 1"));
+	parts->AddPart(mm->T("Part 2"));
+	parts->SetSelection(part_, false);
+	parts->OnChoice.Add([this](EventParams &e) {
+		partChosen_ = true;
+		if ((int)e.a != part_) {
+			SetPart(e.a);
+		}
+	});
+	parent->Add(new Spacer(12.0f));
 
 	// In landscape, keep the text off the man in the background.
 	const Size textWidth = GetDeviceOrientation() == DeviceOrientation::Portrait ? FILL_PARENT : 400.0f;
@@ -256,10 +361,17 @@ void LauncherScreen::CreateInfoViews(UI::LinearLayout *parent) {
 		view->SetTextColor(color);
 	};
 
-	switch (state_) {
+	if (picking_) {
+		addText(mm->T("Adding the game file..."), 0xFFFFFFFF, false);
+		addText(mm->T("LauncherCopying", "After you choose it, the file is copied into the app. That can take a minute."), DIM_TEXT_COLOR, true);
+		return;
+	}
+
+	const Game &game = Current();
+	switch (game.state) {
 	case GameState::NONE:
 		addText(mm->T("Add your game to start"), 0xFFFFFFFF, false);
-		addText(mm->T("LauncherHowTo", "Choose the ISO made from your own disc, or put it in this app's folder in the Files app. It's found by itself there."), DIM_TEXT_COLOR, true);
+		addText(mm->T("LauncherHowTo", "Choose the ISO or CHD made from your own disc, or put it in this app's folder in the Files app. It's found by itself there."), DIM_TEXT_COLOR, true);
 		break;
 	case GameState::CHECKING:
 		addText(mm->T("Checking the game file..."), 0xFFFFFFFF, false);
@@ -267,26 +379,26 @@ void LauncherScreen::CreateInfoViews(UI::LinearLayout *parent) {
 	case GameState::READY:
 	case GameState::OTHER_GAME:
 	{
-		if (!cloudFile_) {
-			parent->Add(new GameImageView(gamePath_, GameInfoFlags::ICON, new LinearLayoutParams(216, 120, Margins(0, 0, 0, 8))));
+		if (!game.cloudFile) {
+			parent->Add(new GameImageView(game.path, GameInfoFlags::ICON, new LinearLayoutParams(216, 120, Margins(0, 0, 0, 8))));
 		}
-		std::string file = gamePath_.GetFilename();
-		if (!discID_.empty()) {
-			file = discID_ + "  ·  " + file;
+		std::string file = game.path.GetFilename();
+		if (!game.discID.empty()) {
+			file = game.discID + "  ·  " + file;
 		}
 		addText(file, DIM_TEXT_COLOR, true);
-		if (!resumeDate_.empty()) {
-			addText(std::string(mm->T("Last save state")) + ": " + resumeDate_, DIM_TEXT_COLOR, true);
+		if (!game.resumeDate.empty()) {
+			addText(std::string(mm->T("Last save state")) + ": " + game.resumeDate, DIM_TEXT_COLOR, true);
 		}
-		if (cloudFile_) {
+		if (game.cloudFile) {
 			addText(mm->T("This file is in iCloud and will be downloaded first"), 0xFFFFFFFF, true);
-		} else if (state_ == GameState::OTHER_GAME) {
-			addText(mm->T("LauncherOtherGame", "This isn't Kurohyou 1 (ULJM-05713 or NPJH-50333)"), 0xFF6CC8FF, false);
+		} else if (game.state == GameState::OTHER_GAME) {
+			addText(mm->T("LauncherOtherGame", "This isn't Kurohyou 1 or 2"), 0xFF6CC8FF, false);
 		}
 		break;
 	}
 	case GameState::UNREADABLE:
-		addText(gamePath_.GetFilename(), DIM_TEXT_COLOR, true);
+		addText(game.path.GetFilename(), DIM_TEXT_COLOR, true);
 		addText(mm->T("LauncherUnreadable", "This file can't be read as a PSP game"), 0xFF6CC8FF, false);
 		break;
 	}
@@ -301,17 +413,18 @@ void LauncherScreen::CreateButtons(UI::LinearLayout *parent) {
 	buttons->SetPadding(Margins(0));
 	buttons->SetSpacing(12.0f);
 
+	const Game &game = Current();
 	View *focus = nullptr;
-	if (state_ == GameState::READY || state_ == GameState::OTHER_GAME) {
+	if (!picking_ && (game.state == GameState::READY || game.state == GameState::OTHER_GAME)) {
 		ChoiceGroup *play = buttons->Add(new ChoiceGroup());
 		play->SetOrnament(0, 1.0f);
-		if (!resumeDate_.empty()) {
+		if (!game.resumeDate.empty()) {
 			Choice *resume = play->Add(new Choice(mm->T("Continue"), ImageID("I_PLAY")));
 			resume->OnClick.Add([this](EventParams &) { Play(true); });
 			resume->SetHighlighted(true);
 			focus = resume;
 		}
-		Choice *start = play->Add(new Choice(mm->T("Start game"), resumeDate_.empty() ? ImageID("I_PLAY") : ImageID("I_ROTATE_LEFT")));
+		Choice *start = play->Add(new Choice(mm->T("Start game"), game.resumeDate.empty() ? ImageID("I_PLAY") : ImageID("I_ROTATE_LEFT")));
 		start->OnClick.Add([this](EventParams &) { Play(false); });
 		if (!focus) {
 			start->SetHighlighted(true);
@@ -322,8 +435,9 @@ void LauncherScreen::CreateButtons(UI::LinearLayout *parent) {
 	ChoiceGroup *more = buttons->Add(new ChoiceGroup());
 	more->SetOrnament(1, 1.0f);
 	if (System_GetPropertyBool(SYSPROP_HAS_FILE_BROWSER)) {
-		Choice *pick = more->Add(new Choice(state_ == GameState::NONE ? mm->T("Choose game file") : mm->T("Change game file"), ImageID("I_FOLDER_OPEN")));
+		Choice *pick = more->Add(new Choice(game.state == GameState::NONE ? mm->T("Choose game file") : mm->T("Change game file"), ImageID("I_FOLDER_OPEN")));
 		pick->OnClick.Add([this](EventParams &) { PickGame(); });
+		pick->SetEnabled(!picking_);
 		if (!focus) {
 			pick->SetHighlighted(true);
 			focus = pick;

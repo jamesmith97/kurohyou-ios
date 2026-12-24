@@ -503,7 +503,9 @@ public:
 	int iSettingsCurrentTab;
 
 	std::string sThemeName;
-	std::string sLauncherGamePath;  // The game file picked in LauncherScreen.
+	std::string sLauncherGamePath;  // The game files picked in LauncherScreen, of the first and second game.
+	std::string sLauncherGamePath2;
+	int iLauncherPart;  // The one shown in LauncherScreen: 0 or 1.
 
 	// These aren't saved, just for instant debugging.
 	bool bLogFrameDrops;

@@ -229,26 +229,16 @@ static std::vector<std::string> GatherGameLibrary() {
 - (UIInterfaceOrientationMask)application:(UIApplication *)application supportedInterfaceOrientationsForWindow:(UIWindow *)window {
 	if (!System_GetPropertyBool(SYSPROP_CAN_RESTRICT_ORIENTATION)) {
 		// The setting is hidden, so don't act on a value left over from before.
-		return UIInterfaceOrientationMaskAll;
+		return UIInterfaceOrientationMaskLandscape;
 	}
 	switch (g_Config.iScreenRotation) {
 	case ROTATION_LOCKED_HORIZONTAL:
 		return UIInterfaceOrientationMaskLandscapeRight;
-	case ROTATION_LOCKED_VERTICAL:
-	case ROTATION_LOCKED_VERTICAL180:
-		if (IS_IPAD()) {
-			// iPad supports both portrait orientations, so allow them.
-			return UIInterfaceOrientationMaskPortrait | UIInterfaceOrientationMaskPortraitUpsideDown;
-		}
-		// We do not support reverse portrait on iOS.
-		return UIInterfaceOrientationMaskPortrait;
 	case ROTATION_LOCKED_HORIZONTAL180:
 		return UIInterfaceOrientationMaskLandscapeLeft;
-	case ROTATION_AUTO_HORIZONTAL:
-		return UIInterfaceOrientationMaskLandscape;
-	case ROTATION_AUTO:
 	default:
-		return UIInterfaceOrientationMaskAll;
+		// This app is landscape only.
+		return UIInterfaceOrientationMaskLandscape;
 	}
 }
 #endif
