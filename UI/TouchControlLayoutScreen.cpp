@@ -16,13 +16,18 @@
 // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
+#include <string>
 #include <vector>
 
 #include "Common/Data/Color/RGBAUtil.h"
 #include "Common/Render/DrawBuffer.h"
 #include "Common/Data/Text/I18n.h"
 #include "Common/Math/math_util.h"
+#include "Common/StringUtils.h"
 #include "Common/System/Display.h"
+#include "Common/System/System.h"
 #include "Common/UI/Context.h"
 #include "Common/UI/PopupScreens.h"
 #include "Common/UI/ScreenManager.h"
@@ -36,7 +41,6 @@
 #include "UI/TouchControlLayoutScreen.h"
 #include "UI/TouchControlVisibilityScreen.h"
 
-static float layoutAreaScale = 1.0f;
 
 static u32 GetButtonColor() {
 	return g_Config.iTouchButtonStyle != 0 ? 0xFFFFFF : 0xc0b080;
@@ -46,7 +50,7 @@ class DragDropButton : public MultiTouchButton {
 public:
 	DragDropButton(ConfigTouchPos &pos, const char *key, ImageID bgImg, ImageID img, const Bounds &screenBounds)
 	: MultiTouchButton(key, bgImg, bgImg, img, pos.scale, new UI::AnchorLayoutParams(pos.x * screenBounds.w, pos.y * screenBounds.h, UI::NONE, UI::NONE, UI::Centering::Both)),
-		x_(pos.x), y_(pos.y), theScale_(pos.scale), screenBounds_(screenBounds) {
+		screenBounds_(screenBounds), pos_(pos), theScale_(pos.scale), x_(pos.x), y_(pos.y) {
 		scale_ = theScale_;
 	}
 
@@ -58,9 +62,8 @@ public:
 	};
 
 	void Draw(UIContext &dc) override {
-		scale_ = theScale_*layoutAreaScale; // Scale down just for rendering
+		scale_ = theScale_;
 		MultiTouchButton::Draw(dc);
-		scale_ = theScale_/layoutAreaScale; // is this is needed?
 	}
 
 	virtual void SavePosition() {
@@ -74,6 +77,13 @@ public:
 
 	virtual float GetSpacing() const { return 1.0f; }
 	virtual void SetSpacing(float s) { }
+	virtual bool HasSpacing() const { return false; }
+	virtual const char *SpacingLabel() const { return "Button spacing"; }
+	// Whether the spacing should follow the size, to keep the shape of a group of buttons.
+	virtual bool SpacingFollowsScale() const { return false; }
+
+	virtual void Hide() { pos_.show = false; }
+	const std::string &Key() const { return key_; }
 
 	virtual bool Contains(float x, float y) {
 		const float thresholdFactor = 0.25f;
@@ -86,6 +96,7 @@ public:
 
 protected:
 	const Bounds &screenBounds_;
+	ConfigTouchPos &pos_;
 	float &theScale_;
 	float &x_, &y_;
 };
@@ -97,6 +108,12 @@ public:
 		using namespace UI;
 		roundId_ = g_Config.iTouchButtonStyle ? ImageID("I_ROUND_LINE") : ImageID("I_ROUND");
 	};
+
+	// They don't use the shared flag.
+	void Hide() override {
+		TouchControlConfig &touch = g_Config.GetTouchControlsConfig(g_display.GetDeviceOrientation());
+		touch.bShowTouchCircle = touch.bShowTouchCross = touch.bShowTouchTriangle = touch.bShowTouchSquare = false;
+	}
 
 	void setCircleVisibility(bool visible) {
 		circleVisible_ = visible;
@@ -115,7 +132,7 @@ public:
 	}
 
 	void Draw(UIContext &dc) override {
-		scale_ = theScale_*layoutAreaScale;
+		scale_ = theScale_;
 		float opacity = GamepadGetOpacity();
 		uint32_t colorBg = colorAlpha(GetButtonColor(), opacity);
 		uint32_t color = colorAlpha(0xFFFFFF, opacity);
@@ -123,7 +140,7 @@ public:
 		int centerX = bounds_.centerX();
 		int centerY = bounds_.centerY();
 
-		float spacing = spacing_ * baseActionButtonSpacing * layoutAreaScale;
+		float spacing = spacing_ * baseActionButtonSpacing;
 		if (circleVisible_) {
 			dc.Draw()->DrawImageRotated(roundId_, centerX + spacing, centerY, scale_, 0, colorBg, false);
 			dc.Draw()->DrawImageRotated(circleId_,  centerX + spacing, centerY, scale_, 0, color, false);
@@ -145,7 +162,6 @@ public:
 			dc.Draw()->DrawImageRotated(roundId_, centerX - spacing, centerY, scale_, 0, colorBg, false);
 			dc.Draw()->DrawImageRotated(squareId_, centerX - spacing, centerY, scale_, 0, color, false);
 		}
-		scale_ = theScale_/layoutAreaScale;
 	};
 
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
@@ -159,6 +175,8 @@ public:
 
 	float GetSpacing() const override { return spacing_; }
 	void SetSpacing(float s) override { spacing_ = s; }
+	bool HasSpacing() const override { return true; }
+	bool SpacingFollowsScale() const override { return true; }
 
 	bool Contains(float x, float y) override {
 		float xFac = 0.0f;
@@ -246,7 +264,7 @@ public:
 	}
 
 	void Draw(UIContext &dc) override {
-		scale_ = theScale_*layoutAreaScale;
+		scale_ = theScale_;
 		float opacity = GamepadGetOpacity();
 		uint32_t colorBg = colorAlpha(GetButtonColor(), opacity);
 		uint32_t color = colorAlpha(0xFFFFFF, opacity);
@@ -257,7 +275,7 @@ public:
 		ImageID dirImage = g_Config.iTouchButtonStyle ? ImageID("I_DIR_LINE") : ImageID("I_DIR");
 
 		for (int i = 0; i < 4; i++) {
-			float r = D_pad_Radius * spacing_ * layoutAreaScale;
+			float r = D_pad_Radius * spacing_;
 			float x = bounds_.centerX() + xoff[i] * r;
 			float y = bounds_.centerY() + yoff[i] * r;
 			float x2 = bounds_.centerX() + xoff[i] * (r + 10.f * scale_);
@@ -267,7 +285,6 @@ public:
 			dc.Draw()->DrawImageRotated(dirImage, x, y, scale_, angle + PI, colorBg, false);
 			dc.Draw()->DrawImageRotated(ImageID("I_ARROW"), x2, y2, scale_, angle + PI, color);
 		}
-		scale_ = theScale_ / layoutAreaScale;
 	}
 
 	void GetContentDimensions(const UIContext &dc, float &w, float &h) const override {
@@ -278,6 +295,8 @@ public:
 
 	float GetSpacing() const override { return spacing_; }
 	void SetSpacing(float s) override { spacing_ = s; }
+	bool HasSpacing() const override { return true; }
+	bool SpacingFollowsScale() const override { return true; }
 
 private:
 	float &spacing_;
@@ -290,7 +309,7 @@ public:
 	}
 
 	void Draw(UIContext &dc) override {
-		scale_ = theScale_ * layoutAreaScale;
+		scale_ = theScale_;
 
 		float opacity = GamepadGetOpacity();
 		uint32_t colorBg = colorAlpha(GetButtonColor(), opacity);
@@ -301,14 +320,13 @@ public:
 		dc.Draw()->DrawImage(stickBg, bounds_.centerX(), bounds_.centerY(), scale_, colorBg, ALIGN_CENTER);
 		dc.Draw()->DrawImage(stickImage, bounds_.centerX(), bounds_.centerY(), scale_ * spacing_, colorBg, ALIGN_CENTER);
 
-		scale_ = theScale_ / layoutAreaScale;
 	}
 
-	float GetSpacing() const override { return spacing_ * 3; }
-	void SetSpacing(float s) override {
-		// In mapping spacing is clamped between 0.5 and 3.0 and passed to this method
-		spacing_ = s/3;
-	}
+	// The size of the head, in relation to the rest.
+	bool HasSpacing() const override { return true; }
+	const char *SpacingLabel() const override { return "Stick size"; }
+	float GetSpacing() const override { return spacing_; }
+	void SetSpacing(float s) override { spacing_ = s; }
 
 private:
 	float &spacing_;
@@ -348,12 +366,16 @@ private:
 	u32 col;
 };
 
-class DragDropButton;
+static constexpr float MIN_SCALE = 0.5f;
+static constexpr float MAX_SCALE = 3.0f;
+static constexpr u32 SELECTION_COLOR = 0xFF3A32E0;  // ABGR: red, like the theme's.
 
+// The touch buttons, where they are in the game. Tap one to select it, drag it to move it, and pinch
+// anywhere to resize the selected one.
 class ControlLayoutView : public UI::AnchorLayout {
 public:
-	ControlLayoutView(DeviceOrientation orientation, UI::LayoutParams *layoutParams)
-		: UI::AnchorLayout(layoutParams), deviceOrientation_(orientation) {
+	ControlLayoutView(DeviceOrientation orientation, std::string *selectedKey, UI::LayoutParams *layoutParams)
+		: UI::AnchorLayout(layoutParams), selectedKey_(selectedKey), deviceOrientation_(orientation) {
 		SetClip(true);
 	}
 
@@ -364,21 +386,37 @@ public:
 		return !controls_.empty();
 	}
 
-	int mode_ = 0;
+	// Touches that start on this view are left to it.
+	void SetPanel(const UI::View *panel) { panel_ = panel; }
+
+	DragDropButton *Selected() const { return selected_; }
+	bool IsMoving() const { return moving_ || pinching_; }
+	void ScaleSelected(float newScale);
 
 private:
-	DragDropButton *getPickedControl(const int x, const int y);
-	DragDropButton *pickedControl_ = nullptr;
+	DragDropButton *FindControl(float x, float y) const;
+	void Select(DragDropButton *control);
 
 	std::vector<DragDropButton *> controls_;
+	DragDropButton *selected_ = nullptr;
+	std::string *selectedKey_;  // Outlives this view, to keep the selection when the views are recreated.
+	const UI::View *panel_ = nullptr;
 
-	// Touch down state for dragging
-	float startObjectX_ = -1.0f;
-	float startObjectY_ = -1.0f;
-	float startDragX_ = -1.0f;
-	float startDragY_ = -1.0f;
-	float startScale_ = -1.0f;
-	float startSpacing_ = -1.0f;
+	struct Pointer {
+		int id;
+		float x, y;
+	};
+	std::vector<Pointer> pointers_;  // The fingers on this view, in the order they came.
+
+	bool dragging_ = false;  // A finger is on the selected control,
+	bool moving_ = false;    // and has moved enough to not be a tap.
+	bool pinching_ = false;
+	float startObjectX_ = 0.0f;
+	float startObjectY_ = 0.0f;
+	float startDragX_ = 0.0f;
+	float startDragY_ = 0.0f;
+	float startPinch_ = 1.0f;
+	float startScale_ = 1.0f;
 
 	DeviceOrientation deviceOrientation_;
 };
@@ -387,74 +425,103 @@ static Point2D ClampTo(const Point2D &p, const Bounds &b) {
 	return Point2D(clamp_value(p.x, b.x, b.x + b.w), clamp_value(p.y, b.y, b.y + b.h));
 }
 
+void ControlLayoutView::Select(DragDropButton *control) {
+	selected_ = control;
+	*selectedKey_ = control ? control->Key() : "";
+}
+
+void ControlLayoutView::ScaleSelected(float newScale) {
+	if (!selected_) {
+		return;
+	}
+	const float oldScale = selected_->GetScale();
+	newScale = clamp_value(newScale, MIN_SCALE, MAX_SCALE);
+	if (selected_->SpacingFollowsScale() && oldScale > 0.0f) {
+		selected_->SetSpacing(clamp_value(selected_->GetSpacing() * newScale / oldScale, MIN_SCALE, MAX_SCALE));
+	}
+	selected_->SetScale(newScale);
+}
+
 bool ControlLayoutView::Touch(const TouchInput &touch) {
 	using namespace UI;
 
-	if ((touch.flags & TouchInputFlags::MOVE) && pickedControl_ != nullptr) {
-		if (mode_ == 0) {
+	auto pinchDistance = [this]() {
+		return std::max(hypotf(pointers_[0].x - pointers_[1].x, pointers_[0].y - pointers_[1].y), 20.0f);
+	};
+	auto pointer = std::find_if(pointers_.begin(), pointers_.end(), [&](const Pointer &p) { return p.id == touch.id; });
 
-			// Allow placing the control halfway outside the play area.
-			Bounds validRange = this->GetBounds();
-			// Control coordinates are relative inside the bounds.
-			validRange.x = 0.0f;
-			validRange.y = 0.0f;
+	if (touch.flags & TouchInputFlags::RELEASE_ALL) {
+		if (selected_ && moving_) {
+			selected_->SavePosition();
+		}
+		pointers_.clear();
+		dragging_ = moving_ = pinching_ = false;
+		return false;
+	}
 
-			// TODO: Worth keeping?
-			// This make sure the control is all inside the screen (commented out only half)
-			// const Bounds &controlBounds = pickedControl_->GetBounds();
-			//validRange.x += controlBounds.w * 0.5f;
-			//validRange.w -= controlBounds.w;
-			//validRange.y += controlBounds.h * 0.5f;
-			//validRange.h -= controlBounds.h;
-
-			Point2D newPos;
-			newPos.x = startObjectX_ + (touch.x - startDragX_);
-			newPos.y = startObjectY_ + (touch.y - startDragY_);
-			if (g_Config.bTouchSnapToGrid) {
-				newPos.x -= fmod(newPos.x - validRange.w/2, g_Config.iTouchSnapGridSize);
-				newPos.y -= fmod(newPos.y - validRange.h/2, g_Config.iTouchSnapGridSize);
+	if ((touch.flags & TouchInputFlags::DOWN) && pointer == pointers_.end()) {
+		if (!bounds_.Contains(touch.x, touch.y) || (panel_ && panel_->GetVisibility() == V_VISIBLE && panel_->GetBounds().Contains(touch.x, touch.y))) {
+			return false;
+		}
+		pointers_.push_back({ touch.id, touch.x, touch.y });
+		if (pointers_.size() == 1) {
+			if (DragDropButton *control = FindControl(touch.x, touch.y)) {
+				Select(control);
+				dragging_ = true;
+				startDragX_ = touch.x;
+				startDragY_ = touch.y;
+				const auto &params = control->GetLayoutParams()->As<AnchorLayoutParams>();
+				startObjectX_ = params->left;
+				startObjectY_ = params->top;
 			}
-
-			newPos = ClampTo(newPos, validRange);
-			pickedControl_->ReplaceLayoutParams(new AnchorLayoutParams(newPos.x, newPos.y, NONE, NONE, Centering::Both));
-		} else if (mode_ == 1) {
-			// Resize. Vertical = scaling, horizontal = spacing;
-			// Up should be bigger so let's negate in that direction
-			float diffX = (touch.x - startDragX_);
-			float diffY = -(touch.y - startDragY_);
-
-			// Snap to grid
-			if (g_Config.bTouchSnapToGrid) {
-				diffX -= fmod(touch.x - startDragX_, g_Config.iTouchSnapGridSize/2);
-				diffY += fmod(touch.y - startDragY_, g_Config.iTouchSnapGridSize/2);
+		} else if (pointers_.size() == 2 && selected_) {
+			// From here on, the fingers only resize.
+			if (moving_) {
+				selected_->SavePosition();
 			}
-			float movementScale = 0.02f;
-			float newScale = startScale_ + diffY * movementScale; 
-			float newSpacing = startSpacing_ + diffX * movementScale;
-			if (newScale > 3.0f) newScale = 3.0f;
-			if (newScale < 0.5f) newScale = 0.5f;
-			if (newSpacing > 3.0f) newSpacing = 3.0f;
-			if (newSpacing < 0.5f) newSpacing = 0.5f;
-			pickedControl_->SetSpacing(newSpacing);
-			pickedControl_->SetScale(newScale);
+			dragging_ = moving_ = false;
+			pinching_ = true;
+			startPinch_ = pinchDistance();
+			startScale_ = selected_->GetScale();
+		}
+		return true;
+	}
+
+	if (pointer == pointers_.end()) {
+		return false;
+	}
+
+	if (touch.flags & TouchInputFlags::MOVE) {
+		pointer->x = touch.x;
+		pointer->y = touch.y;
+		if (pinching_) {
+			ScaleSelected(startScale_ * pinchDistance() / startPinch_);
+		} else if (dragging_) {
+			const float dx = touch.x - startDragX_;
+			const float dy = touch.y - startDragY_;
+			if (hypotf(dx, dy) > 8.0f) {
+				moving_ = true;
+			}
+			if (moving_) {
+				// Allow placing the control halfway outside the play area.
+				// Control coordinates are relative inside the bounds.
+				const Bounds validRange(0.0f, 0.0f, bounds_.w, bounds_.h);
+				Point2D newPos(startObjectX_ + dx, startObjectY_ + dy);
+				if (g_Config.bTouchSnapToGrid) {
+					newPos.x -= fmod(newPos.x - validRange.w/2, g_Config.iTouchSnapGridSize);
+					newPos.y -= fmod(newPos.y - validRange.h/2, g_Config.iTouchSnapGridSize);
+				}
+				newPos = ClampTo(newPos, validRange);
+				selected_->ReplaceLayoutParams(new AnchorLayoutParams(newPos.x, newPos.y, NONE, NONE, Centering::Both));
+			}
 		}
 	}
-	if ((touch.flags & TouchInputFlags::DOWN) && pickedControl_ == 0) {
-		pickedControl_ = getPickedControl(touch.x, touch.y);
-		if (pickedControl_) {
-			startDragX_ = touch.x;
-			startDragY_ = touch.y;
-			const auto &prevParams = pickedControl_->GetLayoutParams()->As<AnchorLayoutParams>();
-			startObjectX_ = prevParams->left;
-			startObjectY_ = prevParams->top;
-
-			startSpacing_ = pickedControl_->GetSpacing();
-			startScale_ = pickedControl_->GetScale();
+	if (touch.flags & TouchInputFlags::UP) {
+		if (moving_) {
+			selected_->SavePosition();
 		}
-	}
-	if ((touch.flags & TouchInputFlags::UP) && pickedControl_ != 0) {
-		pickedControl_->SavePosition();
-		pickedControl_ = 0;
+		pointers_.erase(pointer);
+		dragging_ = moving_ = pinching_ = false;
 	}
 	return true;
 }
@@ -463,9 +530,14 @@ void ControlLayoutView::Draw(UIContext& dc) {
 	float opacity = g_Config.iTouchButtonOpacity / 100.0f;
 	GamepadUpdateOpacity(std::max(0.5f, opacity));
 	using namespace UI;
-	dc.FillRect(Drawable(0x80000000), bounds_);
+	dc.FillRect(Drawable(0x70000000), bounds_);
 	dc.Flush();
 	UI::AnchorLayout::Draw(dc);
+	if (selected_) {
+		const Bounds frame = selected_->GetBounds().Expand(8.0f);
+		dc.Draw()->DrawRoundRect(frame, 12.0f, colorAlpha(SELECTION_COLOR, 0.18f));
+		dc.Draw()->DrawRoundRect(frame, 12.0f, SELECTION_COLOR, RoundRectStyle::OutlineThin);
+	}
 }
 
 void ControlLayoutView::CreateViews() {
@@ -510,6 +582,8 @@ void ControlLayoutView::CreateViews() {
 
 	addDragDropButton(touch.touchPauseKey, "Pause button", roundImage, ImageID("I_HAMBURGER"));
 
+	addDragDropButton(touch.touchEditKey, "Edit button", roundImage, ImageID("I_EDIT_TEXT"));
+
 	addDragDropButton(touch.touchSelectKey, "Select button", rectImage, ImageID("I_SELECT"));
 	addDragDropButton(touch.touchStartKey, "Start button", rectImage, ImageID("I_START"));
 	addDragDropButton(touch.touchHomeKey, "Home button", rectImage, ImageID("I_HOME"));
@@ -543,28 +617,24 @@ void ControlLayoutView::CreateViews() {
 		CustomKeyData::Sanitize(g_Config.CustomButton[i]);
 
 		char temp[64];
-		snprintf(temp, sizeof(temp), "Custom %d button", i);
+		snprintf(temp, sizeof(temp), "Custom %d", i + 1);
 		addDragCustomKey(touch.touchCustom[i], temp, g_Config.CustomButton[i]);
 	}
 
-	for (size_t i = 0; i < controls_.size(); i++) {
-		Add(controls_[i]);
+	for (DragDropButton *control : controls_) {
+		Add(control);
+		if (control->Key() == *selectedKey_) {
+			selected_ = control;
+		}
 	}
 
 	Add(new SnapGrid(0, bounds.w, 0, bounds.h, 0x3FFFFFFF));
 }
 
-// return the control which was picked up by the touchEvent. If a control
-// was already picked up, then it's being dragged around, so just return that instead
-DragDropButton *ControlLayoutView::getPickedControl(const int x, const int y) {
-	if (pickedControl_ != 0) {
-		return pickedControl_;
-	}
-
+DragDropButton *ControlLayoutView::FindControl(float x, float y) const {
 	DragDropButton *bestMatch = nullptr;
-	float bestDistance;
-	for (size_t i = 0; i < controls_.size(); i++) {
-		DragDropButton *control = controls_[i];
+	float bestDistance = 0.0f;
+	for (DragDropButton *control : controls_) {
 		if (control->Contains(x, y)) {
 			const Bounds &bounds = control->GetBounds();
 			float distance = (bounds.centerX()-x)*(bounds.centerX()-x)+(bounds.centerY()-y)*(bounds.centerY()-y);
@@ -574,9 +644,70 @@ DragDropButton *ControlLayoutView::getPickedControl(const int x, const int y) {
 			}
 		}
 	}
-
 	return bestMatch;
 }
+
+// The editor's tools. Floats over the buttons, and can be dragged away by its top.
+class LayoutEditorPanel : public UI::LinearLayout {
+public:
+	// centerX and centerY are where it is, as parts of the size of its parent.
+	LayoutEditorPanel(float width, const Bounds &parentSize, float *centerX, float *centerY)
+		: LinearLayout(ORIENT_VERTICAL, MakeParams(width, parentSize, *centerX, *centerY)),
+		width_(width), parentW_(parentSize.w), parentH_(parentSize.h), centerX_(centerX), centerY_(centerY) {
+		SetSpacing(0.0f);
+		SetPadding(UI::Margins(8, 0, 8, 8));
+		SetClickableBackground(true);
+	}
+
+	void SetTitle(std::string_view title) { title_ = title; }
+
+	void Draw(UIContext &dc) override {
+		dc.Draw()->DrawRoundRect(bounds_, 18.0f, 0xE61C1614);
+		dc.Draw()->DrawRoundRect(bounds_, 18.0f, 0x50FFFFFF, RoundRectStyle::OutlineThin);
+		dc.Draw()->DrawRoundRect(Bounds(bounds_.centerX() - 22.0f, bounds_.y + 7.0f, 44.0f, 5.0f), 2.5f, 0x80FFFFFF);
+		dc.DrawText(dc.GetTheme().uiFontSmall, title_, bounds_.centerX(), bounds_.y + 30.0f, 0xFFFFFFFF, ALIGN_CENTER);
+		LinearLayout::Draw(dc);
+	}
+
+	bool Touch(const TouchInput &input) override {
+		const Bounds handle(bounds_.x, bounds_.y, bounds_.w, HANDLE_HEIGHT);
+		if ((input.flags & TouchInputFlags::DOWN) && dragId_ == -1 && handle.Contains(input.x, input.y)) {
+			dragId_ = input.id;
+			offsetX_ = input.x - *centerX_ * parentW_;
+			offsetY_ = input.y - *centerY_ * parentH_;
+			return true;
+		}
+		if (dragId_ == input.id && (input.flags & TouchInputFlags::MOVE)) {
+			const float halfW = std::min(bounds_.w, parentW_) * 0.5f;
+			const float halfH = std::min(bounds_.h, parentH_) * 0.5f;
+			*centerX_ = clamp_value(input.x - offsetX_, halfW, parentW_ - halfW) / parentW_;
+			*centerY_ = clamp_value(input.y - offsetY_, halfH, parentH_ - halfH) / parentH_;
+			ReplaceLayoutParams(MakeParams(width_, Bounds(0, 0, parentW_, parentH_), *centerX_, *centerY_));
+			return true;
+		}
+		if ((dragId_ == input.id && (input.flags & TouchInputFlags::UP)) || (input.flags & TouchInputFlags::RELEASE_ALL)) {
+			dragId_ = -1;
+		}
+		return LinearLayout::Touch(input);
+	}
+
+	static constexpr float HANDLE_HEIGHT = 48.0f;
+
+private:
+	static UI::AnchorLayoutParams *MakeParams(float width, const Bounds &parentSize, float x, float y) {
+		return new UI::AnchorLayoutParams(width, UI::WRAP_CONTENT, x * parentSize.w, y * parentSize.h, UI::NONE, UI::NONE, UI::Centering::Both);
+	}
+
+	std::string title_;
+	float width_;
+	float parentW_;
+	float parentH_;
+	float *centerX_;
+	float *centerY_;
+	int dragId_ = -1;
+	float offsetX_ = 0.0f;
+	float offsetY_ = 0.0f;
+};
 
 void TouchControlLayoutScreen::resized() {
 	UIBaseDialogScreen::resized();
@@ -627,6 +758,37 @@ void TouchControlLayoutScreen::update() {
 	if (!layoutView_->HasCreatedViews()) {
 		layoutView_->CreateViews();
 	}
+	UpdatePanel();
+}
+
+void TouchControlLayoutScreen::UpdatePanel() {
+	using namespace UI;
+	auto co = GetI18NCategory(I18NCat::CONTROLS);
+	auto mc = GetI18NCategory(I18NCat::MAPPABLECONTROLS);
+
+	// Out of the way while something is being moved or resized.
+	panel_->SetVisibility(layoutView_->IsMoving() ? V_INVISIBLE : V_VISIBLE);
+
+	const DragDropButton *selected = layoutView_->Selected();
+	const Visibility needsSelection = selected ? V_VISIBLE : V_GONE;
+	sizeRow_->SetVisibility(needsSelection);
+	spacingRow_->SetVisibility(selected && selected->HasSpacing() ? V_VISIBLE : V_GONE);
+	// The menu button can't be hidden where there's no other way to the menu.
+	hide_->SetEnabled(selected && (selected->Key() != "Pause button" || System_GetPropertyBool(SYSPROP_HAS_BACK_BUTTON)));
+	grid_->SetHighlighted(g_Config.bTouchSnapToGrid);
+
+	if (!selected) {
+		panel_->SetTitle(co->T("Tap a button to edit it"));
+		return;
+	}
+	int custom = 0;
+	if (sscanf(selected->Key().c_str(), "Custom %d", &custom) == 1) {
+		panel_->SetTitle(ApplySafeSubstitutions(mc->T("Custom %1"), custom));
+	} else {
+		panel_->SetTitle(co->T(selected->Key()));
+	}
+	size_->SetText(StringFromFormat("%s  %d%%", co->T_cstr("Button size"), (int)roundf(selected->GetScale() / defaultControlScale * 100.0f)));
+	spacing_->SetText(StringFromFormat("%s  %d%%", co->T_cstr(selected->SpacingLabel()), (int)roundf(selected->GetSpacing() * 100.0f)));
 }
 
 void TouchControlLayoutScreen::CreateViews() {
@@ -639,56 +801,64 @@ void TouchControlLayoutScreen::CreateViews() {
 
 	// const bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
 
-	const float leftColumnWidth = 200.0f;
-	layoutAreaScale = 1.0f - (leftColumnWidth + 10.0f) / std::max(bounds.w, 1.0f);
-
 	auto co = GetI18NCategory(I18NCat::CONTROLS);
 	auto di = GetI18NCategory(I18NCat::DIALOG);
 
-	auto rootLayout = new LinearLayout(ORIENT_HORIZONTAL, new LayoutParams(FILL_PARENT, FILL_PARENT));
-	rootLayout->SetSpacing(0.0f);
-	root_ = rootLayout;
+	root_ = new AnchorLayout(new LayoutParams(FILL_PARENT, FILL_PARENT));
+	root_->SetExclusiveTouch(true);
 
-	ScrollView *leftColumnScroll = root_->Add(new ScrollView(ORIENT_VERTICAL, new LinearLayoutParams(leftColumnWidth, FILL_PARENT)));
-	leftColumnScroll->SetAlignOpposite(true);
+	layoutView_ = root_->Add(new ControlLayoutView(orientation, &selectedKey_, new AnchorLayoutParams(FILL_PARENT, FILL_PARENT, 0.0f, 0.0f, 0.0f, 0.0f)));
 
-	ChoiceGroupList *leftColumn = leftColumnScroll->Add(new ChoiceGroupList());
+	panel_ = root_->Add(new LayoutEditorPanel(std::min(580.0f, bounds.w * 0.6f), bounds, &panelX_, &panelY_));
+	layoutView_->SetPanel(panel_);
+	panel_->Add(new Spacer(LayoutEditorPanel::HANDLE_HEIGHT));
 
-	// More compact spacing since this is not a full on settings view.
-	leftColumn->SetSpacing(12.0f);
-
-	mode_ = new ChoiceStrip(ORIENT_VERTICAL);
-	mode_->AddChoice(di->T("Move"), ImageID("I_MOVE"));
-	mode_->AddChoice(di->T("Resize"), ImageID("I_RESIZE"));
-	mode_->SetSelection(0, false);
-	mode_->OnChoice.Add([this](UI::EventParams &e) {
-		int mode = mode_->GetSelection();
-		if (layoutView_) {
-			layoutView_->mode_ = mode;
+	// Minus and plus, with the value between them.
+	auto addRow = [this](LinearLayout **row, TextView **text, std::function<void(float)> change) {
+		*row = panel_->Add(new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT)));
+		(*row)->SetSpacing(0.0f);
+		(*row)->SetRoundCorners();
+		Choice *minus = (*row)->Add(new Choice(ImageID("I_MINUS"), new LinearLayoutParams(90.0f, 52.0f)));
+		minus->OnClick.Add([change](EventParams &) { change(-0.1f); });
+		*text = (*row)->Add(new TextView("", ALIGN_CENTER, false, new LinearLayoutParams(0.0f, 52.0f, 1.0f)));
+		Choice *plus = (*row)->Add(new Choice(ImageID("I_PLUS"), new LinearLayoutParams(90.0f, 52.0f)));
+		plus->OnClick.Add([change](EventParams &) { change(0.1f); });
+	};
+	addRow(&sizeRow_, &size_, [this](float diff) {
+		if (DragDropButton *selected = layoutView_->Selected()) {
+			layoutView_->ScaleSelected(selected->GetScale() + diff * defaultControlScale);
 		}
 	});
-	mode_->SetRoundCorners();
-
-	leftColumn->Add(mode_);
-	leftColumn->Add(new Choice(co->T("Customize")))->OnClick.Add([this](UI::EventParams &e) {
-		screenManager()->push(new TouchControlVisibilityScreen(gamePath_));
+	addRow(&spacingRow_, &spacing_, [this](float diff) {
+		if (DragDropButton *selected = layoutView_->Selected()) {
+			selected->SetSpacing(clamp_value(selected->GetSpacing() + diff, MIN_SCALE, MAX_SCALE));
+		}
 	});
 
-	ChoiceGroup *gridControls = leftColumn->Add(new ChoiceGroup());
-	CheckBox *snap = gridControls->Add(new CheckBox(&g_Config.bTouchSnapToGrid, di->T("Snap")));
-	PopupSliderChoice *gridSize = gridControls->Add(new PopupSliderChoice(&g_Config.iTouchSnapGridSize, 2, 256, 64, di->T("Grid"), screenManager(), ""));
-	gridSize->SetEnabledPtr(&g_Config.bTouchSnapToGrid);
+	LinearLayout *tools = panel_->Add(new LinearLayout(ORIENT_HORIZONTAL, new LinearLayoutParams(FILL_PARENT, WRAP_CONTENT)));
+	tools->SetSpacing(0.0f);
+	tools->SetRoundCorners();
+	panel_->SetSpacing(6.0f);
+	auto addTool = [tools](std::string_view text) {
+		Choice *choice = tools->Add(new Choice(text, new LinearLayoutParams(0.0f, 52.0f, 1.0f)));
+		choice->SetCentered(true);
+		return choice;
+	};
+	hide_ = addTool(co->T("Hide"));
+	hide_->OnClick.Add([this](EventParams &) {
+		if (DragDropButton *selected = layoutView_->Selected()) {
+			selected->Hide();
+			selectedKey_.clear();
+			RecreateViews();
+		}
+	});
+	addTool(co->T("Add button"))->OnClick.Add([this](EventParams &) {
+		screenManager()->push(new TouchControlVisibilityScreen(gamePath_));
+	});
+	grid_ = addTool(di->T("Grid"));
+	grid_->OnClick.Add([](EventParams &) { g_Config.bTouchSnapToGrid = !g_Config.bTouchSnapToGrid; });
+	addTool(di->T("Reset"))->OnClick.Handle(this, &TouchControlLayoutScreen::OnReset);
+	addTool(co->T("Done"))->OnClick.Handle<UIScreen>(this, &UIScreen::OnBack);
 
-	leftColumn->Add(new Choice(di->T("Reset")))->OnClick.Handle(this, &TouchControlLayoutScreen::OnReset);
-	leftColumn->Add(new Choice(di->T("Back"), ImageID("I_CHEVRON_LEFT")))->OnClick.Handle<UIScreen>(this, &UIScreen::OnBack);
-
-	leftColumn->SetRoundCorners();
-
-	leftColumnScroll->SetShadows(false);
-
-	LinearLayout* rightColumn = root_->Add(new LinearLayout(ORIENT_VERTICAL, new LinearLayoutParams(1.0f, Margins(0.0f, 12.0f, 12.0f, 12.0f))));
-	rightColumn->Add(new TextView(co->T(DeviceOrientationToString(orientation))))->SetTextSize(TextSize::Small);
-	rightColumn->Add(new Spacer(new LinearLayoutParams(1.0)));
-	float previewHeight = bounds.h * layoutAreaScale;
-	layoutView_ = rightColumn->Add(new ControlLayoutView(GetDeviceOrientation(), new LinearLayoutParams(FILL_PARENT, previewHeight)));
+	UpdatePanel();
 }

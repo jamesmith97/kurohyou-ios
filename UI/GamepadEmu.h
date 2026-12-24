@@ -32,7 +32,7 @@ class ControlMapper;
 
 class GamepadEmuView : public UI::AnchorLayout {
 public:
-	GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams);
+	GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, bool *edit, ControlMapper *controlMapper, UI::LayoutParams *layoutParams);
 	void Update() override;
 };
 
@@ -181,7 +181,7 @@ struct TouchControlConfig;
 void InitPadLayout(TouchControlConfig *config, DeviceOrientation orientation, float xres, float yres, float globalScale = 1.15f);
 // Lets the controls use the full width when the side insets don't reach down to them.
 ViewLayoutMode TouchControlsLayoutMode();
-UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper);
+UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, bool *edit, ControlMapper *controlMapper);
 
 const int D_pad_Radius = 50;
 const int baseActionButtonSpacing = 60;

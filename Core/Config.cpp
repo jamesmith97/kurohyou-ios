@@ -1238,7 +1238,6 @@ static bool DefaultShowTouchControls() {
 	}
 }
 
-static constexpr float defaultControlScale = 1.15f;
 static constexpr ConfigTouchPos defaultTouchPosShow = { -1.0f, -1.0f, defaultControlScale, true };
 static constexpr ConfigTouchPos defaultTouchPosHide = { -1.0f, -1.0f, defaultControlScale, false };
 
@@ -1263,6 +1262,7 @@ void TouchControlConfig::ResetLayout() {
 	reset(&touchAnalogStick);
 	reset(&touchRightAnalogStick);
 	reset(&touchPauseKey);
+	reset(&touchEditKey);
 
 	for (int i = 0; i < CUSTOM_BUTTON_COUNT; i++) {
 		reset(&touchCustom[i]);
@@ -1337,6 +1337,7 @@ static constexpr ConfigSetting touchControlSettings[] = {
 	ConfigSetting("LKeyX", "LKeyY", "LKeyScale", "ShowTouchLTrigger", SETTING(g_Config.touchControlsLandscape, touchLKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("RKeyX", "RKeyY", "RKeyScale", "ShowTouchRTrigger", SETTING(g_Config.touchControlsLandscape, touchRKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("PauseKeyX", "PauseKeyY", "PauseKeyScale", "ShowTouchPause", SETTING(g_Config.touchControlsLandscape, touchPauseKey), defaultTouchPosShow, CfgFlag::PER_GAME),
+	ConfigSetting("EditKeyX", "EditKeyY", "EditKeyScale", "ShowTouchEdit", SETTING(g_Config.touchControlsLandscape, touchEditKey), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("AnalogStickX", "AnalogStickY", "AnalogStickScale", "ShowAnalogStick", SETTING(g_Config.touchControlsLandscape, touchAnalogStick), defaultTouchPosShow, CfgFlag::PER_GAME),
 	ConfigSetting("RightAnalogStickX", "RightAnalogStickY", "RightAnalogStickScale", "ShowRightAnalogStick", SETTING(g_Config.touchControlsLandscape, touchRightAnalogStick), defaultTouchPosHide, CfgFlag::PER_GAME),
 

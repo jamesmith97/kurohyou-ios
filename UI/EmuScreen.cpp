@@ -82,6 +82,7 @@ using namespace std::placeholders;
 #include "UI/BackgroundAudio.h"
 #include "UI/GamepadEmu.h"
 #include "UI/PauseScreen.h"
+#include "UI/TouchControlLayoutScreen.h"
 #include "UI/LoadStateConfirmScreen.h"
 #include "UI/MainScreen.h"
 #include "UI/Background.h"
@@ -1393,7 +1394,7 @@ void EmuScreen::CreateViews() {
 
 	InitPadLayout(&touch, deviceOrientation, bounds.w, bounds.h);
 
-	root_ = CreatePadLayout(touch, bounds.w, bounds.h, &pauseTrigger_, &g_controlMapper);
+	root_ = CreatePadLayout(touch, bounds.w, bounds.h, &pauseTrigger_, &editTrigger_, &g_controlMapper);
 	if (g_Config.bShowDeveloperMenu) {
 		Button *devMenuButton = root_->Add(new Button(dev->T("DevMenu"), new AnchorLayoutParams(12, 12, NONE, NONE)));
 		devMenuButton->OnClick.Handle(this, &EmuScreen::OnDevTools);
@@ -1750,6 +1751,13 @@ void EmuScreen::update() {
 	if (pauseTrigger_) {
 		pauseTrigger_ = false;
 		screenManager()->push(new GamePauseScreen(gamePath_, bootPending_));
+	}
+
+	if (editTrigger_) {
+		editTrigger_ = false;
+		if (screenManager()->topScreen() == this && !bootPending_) {
+			screenManager()->push(new TouchControlLayoutScreen(gamePath_));
+		}
 	}
 
 	if (!PSP_IsInited())

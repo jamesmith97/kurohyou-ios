@@ -248,7 +248,9 @@ void MultiTouchButton::Draw(UIContext &dc) {
 		y -= 2.8f * scale;
 	if (img_ == ImageID("I_FAST_FORWARD_LINE"))
 		x += 2.0f * scale;
-	dc.Draw()->DrawImageRotated(img_, x, y, scale, angle_ * (M_PI * 2 / 360.0f), color);
+	// Made for menus, so it's larger than the others.
+	const float imgScale = img_ == ImageID("I_EDIT_TEXT") ? scale * 0.7f : scale;
+	dc.Draw()->DrawImageRotated(img_, x, y, imgScale, angle_ * (M_PI * 2 / 360.0f), color);
 }
 
 bool BoolButton::Touch(const TouchInput &input) {
@@ -919,6 +921,7 @@ void InitPadLayout(TouchControlConfig *config, DeviceOrientation orientation, fl
 	}
 
 	initTouchPos(&config->touchPauseKey, Pause_button_center_X, Pause_button_center_Y, 0.8f);
+	initTouchPos(&config->touchEditKey, Pause_button_center_X + 70.0f * scale, Pause_button_center_Y, 0.8f);
 
 	// PSP buttons (triangle, circle, square, cross)---------------------
 	// space between the PSP buttons (triangle, circle, square and cross)
@@ -1054,12 +1057,12 @@ ViewLayoutMode TouchControlsLayoutMode() {
 	return ViewLayoutMode::ApplyInsets;
 }
 
-UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper) {
+UI::ViewGroup *CreatePadLayout(const TouchControlConfig &config, float xres, float yres, bool *pause, bool *edit, ControlMapper *controlMapper) {
 	using namespace UI;
-	return new GamepadEmuView(config, xres, yres, pause, controlMapper, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
+	return new GamepadEmuView(config, xres, yres, pause, edit, controlMapper, new UI::LayoutParams(UI::FILL_PARENT, UI::FILL_PARENT));
 }
 
-GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
+GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, float yres, bool *pause, bool *edit, ControlMapper *controlMapper, UI::LayoutParams *layoutParams)
 	: UI::AnchorLayout(layoutParams)
 {
 	if (!g_Config.bShowTouchControls) {
@@ -1128,6 +1131,9 @@ GamepadEmuView::GamepadEmuView(const TouchControlConfig &config, float xres, flo
 			button->SetMinimumAlpha(0.1f);
 		}
 	}
+
+	// Opens the editor for these buttons.
+	addBoolButton(edit, "Edit button", roundImage, ImageID("I_ROUND"), ImageID("I_EDIT_TEXT"), config.touchEditKey);
 
 	// touchActionButtonCenter.show will always be true, since that's the default.
 	if (config.bShowTouchCircle)

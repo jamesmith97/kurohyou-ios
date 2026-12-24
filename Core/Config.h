@@ -106,6 +106,9 @@ struct DisplayLayoutConfig : public ConfigBlock {
 	size_t Size() const override { return sizeof(DisplayLayoutConfig); }  // For sanity checks
 };
 
+// The scale that touch buttons start with, which the editor calls 100%.
+inline constexpr float defaultControlScale = 1.15f;
+
 struct TouchControlConfig : public ConfigBlock {
 	constexpr TouchControlConfig() {
 		// Hide all extras and custom buttons by default.
@@ -133,6 +136,7 @@ struct TouchControlConfig : public ConfigBlock {
 	ConfigTouchPos touchAnalogStick;
 	ConfigTouchPos touchRightAnalogStick;
 	ConfigTouchPos touchPauseKey;
+	ConfigTouchPos touchEditKey;  // Opens TouchControlLayoutScreen.
 
 	enum { CUSTOM_BUTTON_COUNT = 20 };
 

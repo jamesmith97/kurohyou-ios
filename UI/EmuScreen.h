@@ -134,6 +134,7 @@ private:
 	// If set, pauses at the end of the frame.
 	// We also poll the pause trigger from the ControlMapper. That needs refactoring.
 	bool pauseTrigger_ = false;
+	bool editTrigger_ = false;  // The touch button that opens TouchControlLayoutScreen.
 
 	// The last read chat message count, and how many new ones there are.
 	int chatMessages_ = 0;

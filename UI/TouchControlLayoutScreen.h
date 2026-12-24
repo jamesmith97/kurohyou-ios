@@ -19,10 +19,10 @@
 
 #include "Common/UI/View.h"
 #include "Common/UI/ViewGroup.h"
-#include "Common/UI/TabHolder.h"
 #include "BaseScreens.h"
 
 class ControlLayoutView;
+class LayoutEditorPanel;
 
 class TouchControlLayoutScreen : public UIBaseDialogScreen {
 public:
@@ -42,9 +42,21 @@ protected:
 	// The same as EmuScreen's, so the controls go where they will be in the game.
 	ViewLayoutMode LayoutMode() const override;
 	void OnReset(UI::EventParams &e);
-	void OnMode(UI::EventParams &e);
 
 private:
-	UI::ChoiceStrip *mode_ = nullptr;
+	void UpdatePanel();
+
 	ControlLayoutView *layoutView_ = nullptr;
+	LayoutEditorPanel *panel_ = nullptr;
+	UI::LinearLayout *sizeRow_ = nullptr;
+	UI::LinearLayout *spacingRow_ = nullptr;
+	UI::TextView *size_ = nullptr;
+	UI::TextView *spacing_ = nullptr;
+	UI::Choice *hide_ = nullptr;
+	UI::Choice *grid_ = nullptr;
+
+	std::string selectedKey_;
+	// The panel's center, as parts of the screen.
+	float panelX_ = 0.5f;
+	float panelY_ = 0.5f;
 };
